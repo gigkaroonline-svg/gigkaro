@@ -47,6 +47,7 @@ export function SearchableSelect({
   searchPlaceholder = "Search…",
   required,
   disabled,
+  portal = true,
   onChange,
 }: {
   id?: string;
@@ -56,6 +57,7 @@ export function SearchableSelect({
   searchPlaceholder?: string;
   required?: boolean;
   disabled?: boolean;
+  portal?: boolean;
   onChange: (value: string) => void;
 }) {
   const listId = useId();
@@ -79,11 +81,16 @@ export function SearchableSelect({
   }, [options, query]);
 
   function placeMenu() {
+    if (!portal) return;
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const menuHeight = 286;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - rect.bottom - gap;
+    const openUp = spaceBelow < menuHeight && rect.top > spaceBelow;
     setMenuBox({
-      top: rect.bottom + 6,
+      top: openUp ? Math.max(8, rect.top - menuHeight - gap) : rect.bottom + gap,
       left: rect.left,
       width: rect.width,
     });
@@ -113,7 +120,7 @@ export function SearchableSelect({
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
     };
-  }, [open]);
+  }, [open, portal]);
 
   useEffect(() => {
     if (open) {
@@ -122,70 +129,93 @@ export function SearchableSelect({
     }
   }, [open]);
 
-  const menu =
-    open && menuBox
-      ? createPortal(
-          <div
-            data-searchable-select-menu
-            className="searchable-select-panel"
-            style={{
+  const panel = open ? (
+    <div
+      data-searchable-select-menu
+      data-scroll-lock-scrollable
+      className={
+        portal
+          ? "searchable-select-panel"
+          : "searchable-select-panel searchable-select-panel-inline"
+      }
+      style={
+        portal && menuBox
+          ? {
               position: "fixed",
               top: menuBox.top,
               left: menuBox.left,
               width: menuBox.width,
-            }}
-            role="presentation"
-          >
-            <div className="searchable-select-search">
-              <Search size={15} aria-hidden />
-              <input
-                ref={inputRef}
-                type="search"
-                value={query}
-                placeholder={searchPlaceholder}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && filtered[0]) {
-                    e.preventDefault();
-                    onChange(filtered[0].value);
-                    setOpen(false);
-                  }
-                }}
-              />
-            </div>
-            <ul id={listId} role="listbox" className="searchable-select-list">
-              {filtered.map((o) => (
-                <li key={o.value}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={o.value === value}
-                    className={
-                      o.value === value
-                        ? "searchable-select-option active"
-                        : "searchable-select-option"
-                    }
-                    onClick={() => {
-                      onChange(o.value);
-                      setOpen(false);
-                    }}
-                  >
-                    <OptionMark option={o} />
-                    <span>{o.label}</span>
-                  </button>
-                </li>
-              ))}
-              {!filtered.length && (
-                <li className="searchable-select-empty">No matches</li>
-              )}
-            </ul>
-          </div>,
-          document.body,
-        )
-      : null;
+            }
+          : undefined
+      }
+      role="presentation"
+      onWheel={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+    >
+      <div className="searchable-select-search">
+        <Search size={15} aria-hidden />
+        <input
+          ref={inputRef}
+          type="search"
+          value={query}
+          placeholder={searchPlaceholder}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && filtered[0]) {
+              e.preventDefault();
+              onChange(filtered[0].value);
+              setOpen(false);
+            }
+          }}
+        />
+      </div>
+      <ul
+        id={listId}
+        role="listbox"
+        className="searchable-select-list"
+        data-scroll-lock-scrollable
+        onWheel={(e) => e.stopPropagation()}
+      >
+        {filtered.map((o) => (
+          <li key={o.value}>
+            <button
+              type="button"
+              role="option"
+              aria-selected={o.value === value}
+              className={
+                o.value === value
+                  ? "searchable-select-option active"
+                  : "searchable-select-option"
+              }
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
+            >
+              <OptionMark option={o} />
+              <span>{o.label}</span>
+            </button>
+          </li>
+        ))}
+        {!filtered.length && (
+          <li className="searchable-select-empty">No matches</li>
+        )}
+      </ul>
+    </div>
+  ) : null;
+
+  const menu =
+    portal && panel && menuBox
+      ? createPortal(panel, document.body)
+      : !portal
+        ? panel
+        : null;
 
   return (
-    <div className="searchable-select" ref={rootRef}>
+    <div
+      className={`searchable-select${!portal ? " searchable-select-local" : ""}`}
+      ref={rootRef}
+    >
       <button
         ref={triggerRef}
         id={id}

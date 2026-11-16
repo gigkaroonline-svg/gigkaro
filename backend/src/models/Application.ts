@@ -19,6 +19,7 @@ const applicationSchema = new Schema(
     pincode: { type: String, required: true },
     bike: { type: String, required: true },
     licence: { type: String, required: true },
+    pan: { type: String, default: "" },
     joining: { type: String, required: true },
     assignedTo: {
       type: Schema.Types.ObjectId,

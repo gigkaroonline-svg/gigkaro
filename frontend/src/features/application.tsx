@@ -28,6 +28,7 @@ export const applicationSchema = z.object({
   pincode: z.string().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode."),
   bike: z.string().min(1, "Choose an answer."),
   licence: z.string().min(1, "Choose an answer."),
+  pan: z.string().min(1, "Choose an answer."),
   joining: z.string().min(1, "Choose when you can join."),
 });
 type Values = z.infer<typeof applicationSchema>;
@@ -37,6 +38,11 @@ export const applicationQuestions = [
   {
     key: "licence",
     label: "Do you have a driving licence?",
+    choices: ["Yes", "No"],
+  },
+  {
+    key: "pan",
+    label: "Do you have a PAN card?",
     choices: ["Yes", "No"],
   },
   {
@@ -86,6 +92,7 @@ export function ApplyButton({
       pincode: job.pincode || "560034",
       bike: "",
       licence: "",
+      pan: "",
       joining: "",
     },
   });
@@ -102,6 +109,7 @@ export function ApplyButton({
       pincode: user.profile?.pincode || job.pincode || "560034",
       bike: "",
       licence: "",
+      pan: "",
       joining: "",
     });
     api<{ applications: { jobId: string }[] }>("/applications")

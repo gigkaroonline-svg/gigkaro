@@ -28,6 +28,8 @@ import {
   listCheckCompanies,
   patchApplicationLocality,
   patchPartnerSheet,
+  reassignApplicationPartnerCheck,
+  reassignPartnerLeadCheck,
   saveCheckCompanies,
   syncPartnerSheet,
 } from "../controllers/partnerController.js";
@@ -78,3 +80,5 @@ adminRouter.patch("/partner-sheets/:id", patchPartnerSheet);
 adminRouter.delete("/partner-sheets/:id", deletePartnerSheet);
 adminRouter.post("/partner-sheets/:id/sync", syncPartnerSheet);
 adminRouter.patch("/applications/:id/partner", patchApplicationLocality);
+adminRouter.post("/applications/:id/partner/reassign", reassignApplicationPartnerCheck);
+adminRouter.post("/partner/reassign", reassignPartnerLeadCheck);
