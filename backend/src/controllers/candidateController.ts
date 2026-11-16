@@ -17,6 +17,7 @@ const applicationBody = z.object({
   pincode: z.string().regex(/^[1-9]\d{5}$/),
   bike: z.string().min(1),
   licence: z.string().min(1),
+  pan: z.string().min(1),
   joining: z.string().min(1),
 });
 
@@ -44,6 +45,7 @@ function serializeApplication(
     pincode: string;
     bike: string;
     licence: string;
+    pan?: string;
     joining: string;
     status: string;
     createdAt?: Date;
@@ -64,6 +66,7 @@ function serializeApplication(
     pincode: app.pincode,
     bike: app.bike,
     licence: app.licence,
+    pan: app.pan || "",
     joining: app.joining,
     status: app.status,
     createdAt: app.createdAt?.toISOString?.() ?? new Date().toISOString(),
@@ -137,6 +140,7 @@ export async function createApplication(
         pincode: parsed.data.pincode,
         bike: parsed.data.bike,
         licence: parsed.data.licence,
+        pan: parsed.data.pan,
         joining: parsed.data.joining,
         ...(req.userId ? { userId: req.userId } : {}),
         jobId: job._id,

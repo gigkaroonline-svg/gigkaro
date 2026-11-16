@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   LogOut,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   Activity,
@@ -113,17 +114,31 @@ type AdminApplication = {
   mobile: string;
   pincode: string;
   location?: string;
+  bike?: string;
+  licence?: string;
+  pan?: string;
   status: string;
   createdAt: string;
   joining?: string;
   job?: Job | null;
-  candidate?: { id: string; name: string; mobile: string } | null;
+  candidate?: {
+    id: string;
+    name: string;
+    mobile: string;
+    email?: string;
+  } | null;
   assignedTo?: { id: string; name: string; email: string } | null;
   partnerCheck?: {
     status: string;
     clientName: string;
     detail: string;
   } | null;
+  partnerChecks?: {
+    company: string;
+    priority: number;
+    status: string;
+    detail: string;
+  }[];
 };
 
 type ManagerHistoryEntry = {
@@ -218,6 +233,100 @@ function AdminShell({
         </section>
       </div>
     </div>
+  );
+}
+
+function AdminPageShimmer() {
+  return (
+    <div className="dashboard-background" aria-busy="true" aria-live="polite">
+      <div className="container dashboard-layout admin-shimmer-layout">
+        <aside className="dashboard-sidebar admin-shimmer-sidebar">
+          <div className="workspace-brand">
+            <span className="shimmer shimmer-avatar" />
+            <div className="admin-shimmer-brand-text">
+              <span className="shimmer shimmer-line" style={{ width: "72%" }} />
+              <span className="shimmer shimmer-line sm" style={{ width: "48%" }} />
+            </div>
+          </div>
+          <nav className="admin-shimmer-nav" aria-hidden="true">
+            {Array.from({ length: 8 }, (_, index) => (
+              <span key={index} className="shimmer admin-shimmer-nav-item" />
+            ))}
+          </nav>
+          <div className="dashboard-sidebar-bottom admin-shimmer-bottom">
+            <span className="shimmer shimmer-pill" style={{ width: 72 }} />
+            <span className="shimmer shimmer-line sm" style={{ width: "90%" }} />
+            <span className="shimmer shimmer-line sm" style={{ width: "70%" }} />
+            <span className="shimmer shimmer-line sm" style={{ width: 88 }} />
+          </div>
+        </aside>
+        <section className="dashboard-main">
+          <AdminMainShimmer />
+        </section>
+      </div>
+      <span className="sr-only">Loading admin dashboard</span>
+    </div>
+  );
+}
+
+function AdminMainShimmer() {
+  return (
+    <div className="admin-shimmer-main" aria-hidden="true">
+      <div className="stat-grid">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="panel admin-shimmer-stat">
+            <span className="shimmer shimmer-line sm" style={{ width: "42%" }} />
+            <span className="shimmer shimmer-line" style={{ width: "28%", height: 28 }} />
+          </div>
+        ))}
+      </div>
+      <div className="dashboard-split">
+        <section className="panel admin-shimmer-panel">
+          <span className="shimmer shimmer-line" style={{ width: "36%" }} />
+          <span className="shimmer shimmer-line sm" style={{ width: "58%" }} />
+          <div className="admin-shimmer-funnel">
+            {Array.from({ length: 5 }, (_, index) => (
+              <span key={index} className="shimmer admin-shimmer-bar" />
+            ))}
+          </div>
+        </section>
+        <section className="panel admin-shimmer-panel">
+          <span className="shimmer shimmer-line" style={{ width: "40%" }} />
+          <div className="admin-shimmer-list">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="admin-shimmer-list-row">
+                <span className="shimmer shimmer-line sm" style={{ width: "48%" }} />
+                <span className="shimmer shimmer-line sm" style={{ width: 28 }} />
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+      <AdminTableShimmer />
+    </div>
+  );
+}
+
+function AdminTableShimmer({ rows = 6 }: { rows?: number }) {
+  return (
+    <section className="panel admin-shimmer-panel" aria-busy="true">
+      <div className="admin-shimmer-table-head">
+        <span className="shimmer shimmer-line" style={{ width: 160 }} />
+        <span className="shimmer shimmer-pill" style={{ width: 120 }} />
+      </div>
+      <div className="admin-shimmer-table" aria-hidden="true">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="admin-shimmer-table-row">
+            <span className="shimmer shimmer-line sm" />
+            <span className="shimmer shimmer-line sm" />
+            <span className="shimmer shimmer-line sm" />
+            <span className="shimmer shimmer-line sm" />
+            <span className="shimmer shimmer-line sm" />
+          </div>
+        ))}
+      </div>
+      <span className="sr-only">Loading</span>
+    </section>
   );
 }
 
@@ -976,6 +1085,261 @@ function partnerLabel(status?: string) {
   return "—";
 }
 
+function shortPartnerDetail(detail: string, max = 48) {
+  const text = detail.trim().replace(/\s+/g, " ");
+  if (text.length <= max) return text;
+  return `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+function PartnerChecksSummary({
+  id,
+  name,
+  city,
+  status,
+  detail,
+  checks,
+  canReassign,
+  vahanOptions,
+  vahanCities,
+  onLoadVahanLists,
+  onReassign,
+}: {
+  id: string;
+  name: string;
+  city?: string;
+  status?: string;
+  detail?: string;
+  checks?: { company: string; priority: number; status: string; detail: string }[];
+  canReassign?: boolean;
+  vahanOptions?: string[];
+  vahanCities?: string[];
+  onLoadVahanLists?: () => Promise<void>;
+  onReassign?: (clientName: string, city: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [clientName, setClientName] = useState("");
+  const [reassignCity, setReassignCity] = useState("");
+  const [reassigning, setReassigning] = useState(false);
+  const [loadingLists, setLoadingLists] = useState(false);
+  const list = checks || [];
+  const options = vahanOptions || [];
+  const cities = vahanCities || [];
+  const summaryStatus = list[0]?.status || status || "";
+  const summaryDetail = list[0]?.detail || detail || "";
+  const defaultCity = city || cities[0] || "";
+  const allowReassign = Boolean(canReassign && onReassign && onLoadVahanLists);
+
+  async function openReassign() {
+    setClientName(list[0]?.company || options[0] || "");
+    setReassignCity(cities.includes(defaultCity) ? defaultCity : cities[0] || "");
+    setReassignOpen(true);
+    setLoadingLists(true);
+    try {
+      await onLoadVahanLists?.();
+    } catch {
+      // Parent surfaces the error.
+    } finally {
+      setLoadingLists(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!reassignOpen) return;
+    if (!reassignCity && cities.length) {
+      setReassignCity(cities.includes(defaultCity) ? defaultCity : cities[0]);
+    }
+    if (!clientName && options.length) {
+      setClientName(list[0]?.company || options[0] || "");
+    }
+  }, [reassignOpen, reassignCity, clientName, cities, options, defaultCity, list]);
+
+  if (!list.length && !summaryStatus && !summaryDetail && !allowReassign) {
+    return <>—</>;
+  }
+  return (
+    <div className="partner-cell">
+      <div className="partner-cell-summary">
+        <div>
+          <span className={partnerTone(summaryStatus)}>
+            {partnerLabel(summaryStatus) || "—"}
+          </span>
+          {!open && summaryDetail && (
+            <div className="muted partner-detail-short" title={summaryDetail}>
+              {shortPartnerDetail(summaryDetail)}
+            </div>
+          )}
+        </div>
+        {allowReassign && (
+          <div className="partner-cell-actions">
+            <button
+              type="button"
+              className="partner-reassign-trigger"
+              onClick={() => void openReassign()}
+            >
+              Reassign
+            </button>
+          </div>
+        )}
+      </div>
+      {list.length > 1 && (
+        <button
+          type="button"
+          className={`partner-checks-toggle${open ? " is-open" : ""}`}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "Hide companies" : `Show all ${list.length} companies`}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+      )}
+      {open && list.length > 1 ? (
+        <ul className="partner-checks">
+          {list.map((item, index) => (
+            <li key={`${item.priority}-${item.company}`}>
+              <div>
+                {`${index + 1}. `}
+                {item.company} ·{" "}
+                <span className={partnerTone(item.status)}>
+                  {partnerLabel(item.status)}
+                </span>
+              </div>
+              {item.detail && <div className="muted">{item.detail}</div>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {allowReassign && (
+        <Dialog
+          open={reassignOpen}
+          onOpenChange={(next) => {
+            if (!reassigning) setReassignOpen(next);
+          }}
+        >
+          <DialogContent
+            className="staff-user-dialog partner-reassign-dialog"
+            onPointerDownOutside={(event) => {
+              if (
+                (event.target as HTMLElement | null)?.closest?.(
+                  "[data-searchable-select-menu]",
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+            onInteractOutside={(event) => {
+              if (
+                (event.target as HTMLElement | null)?.closest?.(
+                  "[data-searchable-select-menu]",
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+            onFocusOutside={(event) => {
+              if (
+                (event.target as HTMLElement | null)?.closest?.(
+                  "[data-searchable-select-menu]",
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+          >
+            <DialogTitle>Reassign partner</DialogTitle>
+            <DialogDescription>
+              Choose a Vahan company and location to check {name} against.
+            </DialogDescription>
+            <form
+              className="stack"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!clientName || !reassignCity || !onReassign) return;
+                setReassigning(true);
+                try {
+                  await onReassign(clientName, reassignCity);
+                  setReassignOpen(false);
+                } finally {
+                  setReassigning(false);
+                }
+              }}
+            >
+              <div className="stack">
+                <span>Vahan company</span>
+                <SearchableSelect
+                  id={`all-reassign-${id}`}
+                  required
+                  portal={false}
+                  value={clientName}
+                  placeholder="Select Vahan company"
+                  searchPlaceholder="Search Vahan companies…"
+                  options={options.map((item) => ({
+                    value: item,
+                    label: item,
+                  }))}
+                  onChange={setClientName}
+                />
+              </div>
+              <div className="stack">
+                <span>Location</span>
+                <SearchableSelect
+                  id={`all-reassign-city-${id}`}
+                  required
+                  portal={false}
+                  disabled={loadingLists && !cities.length}
+                  value={reassignCity}
+                  placeholder={
+                    loadingLists && !cities.length
+                      ? "Loading Vahan cities…"
+                      : "Select Vahan city"
+                  }
+                  searchPlaceholder="Search locations…"
+                  options={cities.map((item) => ({
+                    value: item,
+                    label: item,
+                  }))}
+                  onChange={setReassignCity}
+                />
+                {!loadingLists && !cities.length && (
+                  <p className="field-error" role="alert">
+                    Could not load Vahan cities. Close and try again.
+                  </p>
+                )}
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => setReassignOpen(false)}
+                  disabled={reassigning}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="button button-primary"
+                  disabled={reassigning || !clientName || !reassignCity}
+                >
+                  {reassigning ? "Reassigning…" : "Reassign"}
+                </button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+function yesNoTone(value?: string) {
+  const key = String(value || "")
+    .trim()
+    .toLowerCase();
+  if (key === "yes" || key === "y" || key === "true") return "is-yes";
+  if (key === "no" || key === "n" || key === "false") return "is-no";
+  return "";
+}
+
 type CombinedApplication = {
   id: string;
   source: "gigkaro" | "sheet";
@@ -994,6 +1358,7 @@ type CombinedApplication = {
 };
 
 function AllApplications() {
+  const { user } = useAuth();
   const [rows, setRows] = useState<CombinedApplication[]>([]);
   const [source, setSource] = useState("");
   const [page, setPage] = useState(1);
@@ -1001,28 +1366,53 @@ function AllApplications() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [vahanOptions, setVahanOptions] = useState<string[]>([]);
+  const [vahanCities, setVahanCities] = useState<string[]>([]);
+  const canReassignPartner = user?.role === "admin";
   const pageSize = 10;
+
+  async function loadVahanLists() {
+    const data = await api<{ options: string[]; cities?: string[] }>(
+      "/admin/check-companies",
+      { cache: "no-store" },
+    );
+    setVahanOptions(data.options || []);
+    setVahanCities(Array.isArray(data.cities) ? data.cities.map(String) : []);
+  }
+
+  async function loadRows(nextPage = page) {
+    const params = new URLSearchParams({ page: String(nextPage), limit: String(pageSize) });
+    if (source) params.set("source", source);
+    const data = await api<{
+      rows: CombinedApplication[];
+      page: number;
+      pages: number;
+      total: number;
+    }>(`/admin/all-applications?${params.toString()}`);
+    setRows(data.rows);
+    setPages(data.pages);
+    setTotal(data.total);
+    if (data.page !== nextPage) setPage(data.page);
+    return data.rows;
+  }
+
+  useEffect(() => {
+    if (!canReassignPartner) return;
+    void loadVahanLists().catch(() => {
+      setVahanOptions([]);
+      setVahanCities([]);
+    });
+  }, [canReassignPartner]);
 
   useEffect(() => {
     let cancelled = false;
     let timer = 0;
     async function load() {
       try {
-        const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
-        if (source) params.set("source", source);
-        const data = await api<{
-          rows: CombinedApplication[];
-          page: number;
-          pages: number;
-          total: number;
-        }>(`/admin/all-applications?${params.toString()}`);
+        const nextRows = await loadRows(page);
         if (cancelled) return;
-        setRows(data.rows);
-        setPages(data.pages);
-        setTotal(data.total);
-        if (data.page !== page) setPage(data.page);
         setError("");
-        const pending = data.rows.some(
+        const pending = nextRows.some(
           (row) =>
             row.partnerStatus === "queued" ||
             row.partnerStatus === "waiting" ||
@@ -1046,8 +1436,35 @@ function AllApplications() {
     };
   }, [page, source]);
 
+  async function reassignPartner(
+    source: "gigkaro" | "sheet",
+    rowId: string,
+    clientName: string,
+    city: string,
+  ) {
+    try {
+      await api("/admin/partner/reassign", {
+        method: "POST",
+        body: JSON.stringify({
+          source,
+          id: rowId.replace(/^(gigkaro|sheet):/, ""),
+          clientName,
+          city,
+        }),
+      });
+      await loadRows(page);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not reassign the partner.");
+      throw err;
+    }
+  }
+
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(page * pageSize, total);
+
+  if (loading && !rows.length) {
+    return <AdminTableShimmer rows={8} />;
+  }
 
   return (
     <section className="panel stack">
@@ -1101,27 +1518,21 @@ function AllApplications() {
                   {[row.locality, row.city].filter(Boolean).join(", ") || "—"}
                 </td>
                 <td data-label="Partner">
-                  {row.checks?.length ? (
-                    <ul className="partner-checks">
-                      {row.checks.map((check) => (
-                        <li key={`${check.priority}-${check.company}`}>
-                          <div>
-                            {check.priority ? `${check.priority}. ` : ""}
-                            {check.company} ·{" "}
-                            <span className={partnerTone(check.status)}>{partnerLabel(check.status)}</span>
-                          </div>
-                          {check.detail && <div className="muted">{check.detail}</div>}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <>
-                      <div>
-                        <span className={partnerTone(row.partnerStatus)}>{partnerLabel(row.partnerStatus)}</span>
-                      </div>
-                      {row.detail && <div className="muted">{row.detail}</div>}
-                    </>
-                  )}
+                  <PartnerChecksSummary
+                    id={row.id}
+                    name={row.name || "candidate"}
+                    city={row.city}
+                    status={row.partnerStatus}
+                    detail={row.detail}
+                    checks={row.checks}
+                    canReassign={canReassignPartner}
+                    vahanOptions={vahanOptions}
+                    vahanCities={vahanCities}
+                    onLoadVahanLists={loadVahanLists}
+                    onReassign={(clientName, city) =>
+                      reassignPartner(row.source, row.id, clientName, city)
+                    }
+                  />
                 </td>
                 <td data-label="Added">
                   {row.createdAt
@@ -1184,17 +1595,35 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
   const [rows, setRows] = useState<AdminApplication[]>([]);
   const [recruiters, setRecruiters] = useState<StaffAccount[]>([]);
   const [status, setStatus] = useState("");
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [detail, setDetail] = useState<AdminApplication | null>(null);
+  const [vahanOptions, setVahanOptions] = useState<string[]>([]);
+  const [vahanCities, setVahanCities] = useState<string[]>([]);
   const canAssign = user?.role === "admin" || user?.role === "hiring_manager";
+  const canReassignPartner = user?.role === "admin";
+  const pageSize = 20;
 
-  async function load() {
+  async function load(nextPage = page) {
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({
+        page: String(nextPage),
+        limit: String(pageSize),
+      });
       if (status) params.set("status", status);
-      const data = await api<{ applications: AdminApplication[] }>(
-        `/admin/applications?${params.toString()}`,
-      );
+      const data = await api<{
+        applications: AdminApplication[];
+        page: number;
+        pages: number;
+        total: number;
+      }>(`/admin/applications?${params.toString()}`);
       setRows(data.applications);
+      setPages(data.pages);
+      setTotal(data.total);
+      if (data.page !== nextPage) setPage(data.page);
       setError("");
     } catch (err) {
       setError(
@@ -1202,12 +1631,15 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
           ? err.message
           : "Could not load applications.",
       );
+    } finally {
+      setLoading(false);
     }
   }
 
   useEffect(() => {
-    load();
-  }, [status]);
+    setLoading(true);
+    void load(page);
+  }, [status, page]);
 
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -1215,12 +1647,16 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
     const timer = window.setInterval(() => {
       const pending = rowsRef.current.some(
         (row) =>
-          row.partnerCheck?.status === "queued" || row.partnerCheck?.status === "waiting",
+          row.partnerCheck?.status === "queued" ||
+          row.partnerCheck?.status === "waiting" ||
+          row.partnerChecks?.some(
+            (item) => item.status === "queued" || item.status === "waiting",
+          ),
       );
-      if (pending) void load();
+      if (pending) void load(page);
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [status]);
+  }, [status, page]);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -1229,18 +1665,33 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
       .catch(() => setRecruiters([]));
   }, [canAssign]);
 
-  async function saveLocality(id: string, locality: string, city: string) {
+  async function loadVahanLists() {
+    const data = await api<{ options: string[]; cities?: string[] }>(
+      "/admin/check-companies",
+      { cache: "no-store" },
+    );
+    setVahanOptions(data.options || []);
+    setVahanCities(Array.isArray(data.cities) ? data.cities.map(String) : []);
+  }
+
+  useEffect(() => {
+    if (!canReassignPartner) return;
+    void loadVahanLists().catch(() => {
+      setVahanOptions([]);
+      setVahanCities([]);
+    });
+  }, [canReassignPartner]);
+
+  async function reassignPartner(id: string, clientName: string, city: string) {
     try {
-      await api(`/admin/applications/${id}/partner`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          locality,
-          ...(city ? { city } : {}),
-        }),
+      await api(`/admin/applications/${id}/partner/reassign`, {
+        method: "POST",
+        body: JSON.stringify({ clientName, city }),
       });
-      await load();
+      await load(page);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not update the locality.");
+      setError(err instanceof ApiError ? err.message : "Could not reassign the partner.");
+      throw err;
     }
   }
   async function updateApplication(
@@ -1252,7 +1703,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
         method: "PATCH",
         body: JSON.stringify(body),
       });
-      await load();
+      await load(page);
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -1262,11 +1713,24 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
     }
   }
 
+  const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const rangeEnd = Math.min(page * pageSize, total);
+
+  if (loading && !rows.length) {
+    return <AdminTableShimmer rows={8} />;
+  }
+
   return (
     <section className="panel stack">
       <div className="row spread">
         <h2>{mode === "candidates" ? "Candidates" : "Applications"}</h2>
-        <select value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="">All stages</option>
           {applicationStatuses.map((s) => (
             <option key={s} value={s}>
@@ -1318,7 +1782,13 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
               return (
                 <tr key={a.id}>
                   <td data-label="Candidate">
-                    <strong>{a.name}</strong>
+                    <button
+                      type="button"
+                      className="candidate-name-button"
+                      onClick={() => setDetail(a)}
+                    >
+                      <strong>{a.name}</strong>
+                    </button>
                     <div className="muted">
                       {a.location
                         ? `${a.location} (${a.pincode})`
@@ -1373,8 +1843,11 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                   <td data-label="Partner">
                     <PartnerCell
                       application={a}
-                      canFix={user?.role === "admin"}
-                      onSave={saveLocality}
+                      canFix={canReassignPartner}
+                      vahanOptions={vahanOptions}
+                      vahanCities={vahanCities}
+                      onLoadVahanLists={loadVahanLists}
+                      onReassign={reassignPartner}
                     />
                   </td>
                   <td data-label="Status">
@@ -1413,6 +1886,137 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
           }
         />
       )}
+      {total > pageSize && (
+        <nav className="table-pager" aria-label="Application pages">
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={page <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+          >
+            Previous
+          </button>
+          <span>
+            {rangeStart}–{rangeEnd} of {total}
+          </span>
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={page >= pages}
+            onClick={() => setPage((current) => current + 1)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+      <Dialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)}>
+        <DialogContent className="staff-user-dialog application-detail-dialog">
+          <DialogTitle>{detail?.name || "Candidate"}</DialogTitle>
+          <DialogDescription>
+            Full application details for this candidate.
+          </DialogDescription>
+          {detail && (
+            <div className="application-detail-grid">
+              {[
+                ["Name", detail.name],
+                ["Mobile", detail.mobile || "—"],
+                [
+                  "Location",
+                  detail.location
+                    ? `${detail.location} (${detail.pincode})`
+                    : detail.pincode || "—",
+                ],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <span>{label}</span>
+                  <strong>{value}</strong>
+                </div>
+              ))}
+              <div className="application-detail-pair application-detail-triple">
+                {[
+                  ["Bike", detail.bike || "—"],
+                  ["Licence", detail.licence || "—"],
+                  ["PAN card", detail.pan || "—"],
+                ].map(([label, value]) => {
+                  const tone = yesNoTone(value);
+                  return (
+                    <div key={label}>
+                      <span>{label}</span>
+                      <strong className={tone ? `yes-no-pill ${tone}` : undefined}>
+                        {value}
+                      </strong>
+                    </div>
+                  );
+                })}
+              </div>
+              {[
+                ["Joining", detail.joining || "—"],
+                ["Status", detail.status],
+                [
+                  "Applied",
+                  new Date(detail.createdAt).toLocaleString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  }),
+                ],
+                ["Job", detail.job?.title || "—"],
+                ["Company", detail.job?.company || "—"],
+                [
+                  "Recruiter",
+                  detail.assignedTo
+                    ? detail.assignedTo.name || detail.assignedTo.email
+                    : "Unassigned",
+                ],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <span>{label}</span>
+                  <strong>{value}</strong>
+                </div>
+              ))}
+              <div className="application-detail-partners">
+                <span>Partner checks</span>
+                {detail.partnerChecks?.length ? (
+                  <ul className="partner-checks">
+                    {detail.partnerChecks.map((item, index) => (
+                      <li key={`${item.priority}-${item.company}`}>
+                        <div>
+                          {`${index + 1}. `}
+                          {item.company} ·{" "}
+                          <span className={partnerTone(item.status)}>
+                            {partnerLabel(item.status)}
+                          </span>
+                        </div>
+                        {item.detail && <div className="muted">{item.detail}</div>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : detail.partnerCheck ? (
+                  <div>
+                    <span className={partnerTone(detail.partnerCheck.status)}>
+                      {partnerLabel(detail.partnerCheck.status)}
+                    </span>
+                    {detail.partnerCheck.detail && (
+                      <div className="muted">{detail.partnerCheck.detail}</div>
+                    )}
+                  </div>
+                ) : (
+                  <strong>—</strong>
+                )}
+              </div>
+              {detail.job ? (
+                <div className="application-detail-actions">
+                  <Link className="button button-outline" href={jobHref(detail.job)}>
+                    Open job
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
@@ -1420,53 +2024,271 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
 function PartnerCell({
   application,
   canFix,
-  onSave,
+  vahanOptions,
+  vahanCities,
+  onLoadVahanLists,
+  onReassign,
 }: {
   application: AdminApplication;
   canFix: boolean;
-  onSave: (id: string, locality: string, city: string) => Promise<void>;
+  vahanOptions: string[];
+  vahanCities: string[];
+  onLoadVahanLists: () => Promise<void>;
+  onReassign: (id: string, clientName: string, city: string) => Promise<void>;
 }) {
-  const [locality, setLocality] = useState("");
-  const [city, setCity] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [clientName, setClientName] = useState("");
+  const [reassignCity, setReassignCity] = useState("");
+  const [reassigning, setReassigning] = useState(false);
+  const [loadingLists, setLoadingLists] = useState(false);
+  const checks = application.partnerChecks || [];
   const check = application.partnerCheck;
-  if (!check) return <>—</>;
+  const defaultReassignCity =
+    application.job?.city || application.location || vahanCities[0] || "";
+
+  useEffect(() => {
+    setOpen(false);
+  }, [application.id]);
+
+  async function openReassign() {
+    setClientName(
+      check?.clientName || checks[0]?.company || vahanOptions[0] || "",
+    );
+    setReassignCity(
+      vahanCities.includes(defaultReassignCity)
+        ? defaultReassignCity
+        : vahanCities[0] || "",
+    );
+    setReassignOpen(true);
+    setLoadingLists(true);
+    try {
+      await onLoadVahanLists();
+    } catch {
+      // Parent surfaces the error toast/state.
+    } finally {
+      setLoadingLists(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!reassignOpen) return;
+    if (!reassignCity && vahanCities.length) {
+      setReassignCity(
+        vahanCities.includes(defaultReassignCity)
+          ? defaultReassignCity
+          : vahanCities[0],
+      );
+    }
+    if (!clientName && vahanOptions.length) {
+      setClientName(
+        check?.clientName || checks[0]?.company || vahanOptions[0] || "",
+      );
+    }
+  }, [
+    reassignOpen,
+    reassignCity,
+    clientName,
+    vahanCities,
+    vahanOptions,
+    defaultReassignCity,
+    check?.clientName,
+    checks,
+  ]);
+
+  const summaryStatus = checks[0]?.status || check?.status || "";
+  const summaryDetail =
+    checks[0]?.detail ||
+    check?.detail ||
+    (check?.clientName ? `Unique for ${check.clientName}` : "");
+  const hasPartner = Boolean(check || checks.length);
+  if (!hasPartner && !canFix) return <>—</>;
   return (
-    <div>
-      <div>
-        <span className={partnerTone(check.status)}>{partnerLabel(check.status)}</span>
-      </div>
-      {check.detail && <div className="muted">{check.detail}</div>}
-      {canFix && check.status === "needs_locality" && (
-        <form
-          className="stack"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setSaving(true);
-            try {
-              await onSave(application.id, locality, city);
-            } finally {
-              setSaving(false);
-            }
+    <div className="partner-cell">
+      {hasPartner ? (
+        <div className="partner-cell-summary">
+          <div>
+            <span className={partnerTone(summaryStatus)}>
+              {partnerLabel(summaryStatus)}
+            </span>
+            {!open && summaryDetail && (
+              <div className="muted partner-detail-short" title={summaryDetail}>
+                {shortPartnerDetail(summaryDetail)}
+              </div>
+            )}
+          </div>
+          <div className="partner-cell-actions">
+            {canFix && (
+              <button
+                type="button"
+                className="partner-reassign-trigger"
+                onClick={() => void openReassign()}
+              >
+                Reassign
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="partner-cell-summary">
+          <span className="muted">No partner check</span>
+          {canFix && (
+            <div className="partner-cell-actions">
+              <button
+                type="button"
+                className="partner-reassign-trigger"
+                onClick={() => void openReassign()}
+              >
+                Reassign
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {checks.length > 1 && (
+        <button
+          type="button"
+          className={`partner-checks-toggle${open ? " is-open" : ""}`}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "Hide companies" : `Show all ${checks.length} companies`}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+      )}
+      {open && checks.length > 1 ? (
+        <ul className="partner-checks">
+          {checks.map((item, index) => (
+            <li key={`${item.priority}-${item.company}`}>
+              <div>
+                {`${index + 1}. `}
+                {item.company} ·{" "}
+                <span className={partnerTone(item.status)}>
+                  {partnerLabel(item.status)}
+                </span>
+              </div>
+              {item.detail && <div className="muted">{item.detail}</div>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {canFix && (
+        <Dialog
+          open={reassignOpen}
+          onOpenChange={(next) => {
+            if (!reassigning) setReassignOpen(next);
           }}
         >
-          <input
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            placeholder="Partner city"
-            aria-label="Partner city"
-          />
-          <input
-            value={locality}
-            onChange={(event) => setLocality(event.target.value)}
-            placeholder="Partner locality"
-            aria-label="Partner locality"
-            required
-          />
-          <button className="button" disabled={saving}>
-            {saving ? "Saving…" : "Retry check"}
-          </button>
-        </form>
+          <DialogContent
+            className="staff-user-dialog partner-reassign-dialog"
+            onPointerDownOutside={(event) => {
+              if (
+                (event.target as HTMLElement | null)?.closest?.(
+                  "[data-searchable-select-menu]",
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+            onInteractOutside={(event) => {
+              if (
+                (event.target as HTMLElement | null)?.closest?.(
+                  "[data-searchable-select-menu]",
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+            onFocusOutside={(event) => {
+              if (
+                (event.target as HTMLElement | null)?.closest?.(
+                  "[data-searchable-select-menu]",
+                )
+              ) {
+                event.preventDefault();
+              }
+            }}
+          >
+            <DialogTitle>Reassign partner</DialogTitle>
+            <DialogDescription>
+              Choose a Vahan company and location to check {application.name} against.
+            </DialogDescription>
+            <form
+              className="stack"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (!clientName || !reassignCity) return;
+                setReassigning(true);
+                try {
+                  await onReassign(application.id, clientName, reassignCity);
+                  setReassignOpen(false);
+                } finally {
+                  setReassigning(false);
+                }
+              }}
+            >
+              <div className="stack">
+                <span>Vahan company</span>
+                <SearchableSelect
+                  id={`reassign-${application.id}`}
+                  required
+                  portal={false}
+                  value={clientName}
+                  placeholder="Select Vahan company"
+                  searchPlaceholder="Search Vahan companies…"
+                  options={vahanOptions.map((name) => ({
+                    value: name,
+                    label: name,
+                  }))}
+                  onChange={setClientName}
+                />
+              </div>
+              <div className="stack">
+                <span>Location</span>
+                <SearchableSelect
+                  id={`reassign-city-${application.id}`}
+                  required
+                  portal={false}
+                  disabled={loadingLists && !vahanCities.length}
+                  value={reassignCity}
+                  placeholder={
+                    loadingLists && !vahanCities.length
+                      ? "Loading Vahan cities…"
+                      : "Select Vahan city"
+                  }
+                  searchPlaceholder="Search locations…"
+                  options={vahanCities.map((name) => ({
+                    value: name,
+                    label: name,
+                  }))}
+                  onChange={setReassignCity}
+                />
+                {!loadingLists && !vahanCities.length && (
+                  <p className="field-error" role="alert">
+                    Could not load Vahan cities. Close and try again.
+                  </p>
+                )}
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={() => setReassignOpen(false)}
+                  disabled={reassigning}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="button button-primary"
+                  disabled={reassigning || !clientName || !reassignCity}
+                >
+                  {reassigning ? "Reassigning…" : "Reassign"}
+                </button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
@@ -2968,11 +3790,7 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
   }, [ready, user, view]);
 
   if (!ready) {
-    return (
-      <div className="container page-content">
-        <p className="notice">Loading…</p>
-      </div>
-    );
+    return <AdminPageShimmer />;
   }
 
   if (!user || !isStaffRole(user.role)) {
@@ -3003,6 +3821,9 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
   return (
     <AdminShell view={visibleView}>
       {visibleView === "overview" ? (
+        !summary && !error ? (
+          <AdminMainShimmer />
+        ) : (
         <>
           {error && (
             <p className="field-error" role="alert">
@@ -3060,6 +3881,7 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
             </section>
           </div>
         </>
+        )
       ) : visibleView === "traffic" ? (
         <AdminTraffic />
       ) : visibleView === "jobs" ? (

@@ -503,3 +503,220 @@ export async function retryLeadLocality(
   await mirrorLead(lead);
   return lead;
 }
+
+function resolveReassignCity(inputCity: string | undefined, fallbackCity: string) {
+  const selectedCity = inputCity?.trim() ? vahanCityName(inputCity) : null;
+  if (inputCity?.trim() && !selectedCity) {
+    const error = new Error("That city is not in the partner city list.");
+    error.name = "BadCity";
+    throw error;
+  }
+  return selectedCity || fallbackCity || "";
+}
+
+async function renumberPartnerPriorities(
+  leads: PartnerLeadDoc[],
+  primaryClientName: string,
+) {
+  const ordered = [...leads].sort((left, right) => {
+    if (left.clientName === primaryClientName) return -1;
+    if (right.clientName === primaryClientName) return 1;
+    return (left.priority || 99) - (right.priority || 99);
+  });
+  for (const [index, lead] of ordered.entries()) {
+    const nextPriority = index + 1;
+    if (lead.priority === nextPriority) continue;
+    lead.priority = nextPriority;
+    await lead.save();
+  }
+}
+
+async function queueReassignedLead(input: {
+  source: "gigkaro" | "gsheet";
+  sourceRef: string;
+  existingLeads: PartnerLeadDoc[];
+  applicationId?: { toString(): string };
+  name: string;
+  phone: string;
+  companyKey?: string;
+  clientName: string;
+  city: string;
+  locality: string;
+}) {
+  let lead = await PartnerLead.findOne({
+    source: input.source,
+    sourceRef: input.sourceRef,
+  });
+  if (!lead) {
+    lead = await PartnerLead.findOne({
+      source: input.source,
+      phone: input.phone,
+      clientName: input.clientName,
+      createdAt: { $gte: new Date(Date.now() - 60 * DAY_MS) },
+    }).sort({ createdAt: -1 });
+  }
+
+  if (lead) {
+    lead.sourceRef = input.sourceRef;
+    lead.priority = 1;
+    if (input.city) lead.city = input.city;
+    if (input.locality) lead.locality = input.locality;
+    lead.name = input.name || lead.name;
+    lead.phone = input.phone;
+    lead.status = lead.city ? "queued" : "needs_locality";
+    lead.lastError = lead.city
+      ? ""
+      : "Choose a partner city before this rider can be checked.";
+    lead.partnerStatus = "";
+    lead.attempts = 0;
+    lead.set("nextCheckAt", null);
+    await lead.save();
+    if (input.applicationId) {
+      await PartnerLead.updateOne(
+        { _id: lead._id },
+        { $addToSet: { applicationIds: input.applicationId } },
+      );
+    }
+    const group = [
+      lead,
+      ...input.existingLeads.filter(
+        (item) => item._id.toString() !== lead!._id.toString(),
+      ),
+    ];
+    await renumberPartnerPriorities(group, input.clientName);
+    await mirrorLead(lead);
+    return lead;
+  }
+
+  const created = await rememberLead({
+    source: input.source,
+    sourceRef: input.sourceRef,
+    applicationId: input.applicationId,
+    name: input.name,
+    phone: input.phone,
+    companyKey: input.companyKey || "",
+    clientName: input.clientName,
+    city: input.city,
+    locality: input.locality,
+    status: input.city ? "queued" : "needs_locality",
+    lastError: input.city ? "" : "Choose a partner city before this rider can be checked.",
+    priority: 1,
+  });
+  if (created) {
+    const group = [
+      created,
+      ...input.existingLeads.filter(
+        (item) => item._id.toString() !== created._id.toString(),
+      ),
+    ];
+    await renumberPartnerPriorities(group, input.clientName);
+  }
+  return created;
+}
+
+export async function reassignApplicationPartner(
+  applicationId: string,
+  input: { clientName: string; city?: string },
+) {
+  const clientName = vahanClientName(input.clientName);
+  if (!clientName) {
+    const error = new Error("Choose a partner company from the Vahan list.");
+    error.name = "BadClient";
+    throw error;
+  }
+
+  const app = await Application.findById(applicationId).populate("jobId");
+  if (!app) return null;
+
+  const phone = normalizeIndianMobile(app.mobile);
+  if (!phone) {
+    const error = new Error("Phone must be a 10-digit mobile starting with 6, 7, 8 or 9.");
+    error.name = "BadPhone";
+    throw error;
+  }
+
+  const jobRaw = app.jobId as unknown as {
+    city?: string;
+    locality?: string;
+    companyId?: string;
+  } | null;
+  const existingLeads = await PartnerLead.find({
+    source: "gigkaro",
+    applicationIds: app._id,
+  }).sort({ priority: 1 });
+  const prior = existingLeads.find((lead) => lead.city) || existingLeads[0];
+  const city = resolveReassignCity(
+    input.city,
+    prior?.city || vahanCityName(jobRaw?.city) || "",
+  );
+  const locality = prior?.locality || jobRaw?.locality || "";
+
+  return queueReassignedLead({
+    source: "gigkaro",
+    sourceRef: `${app._id.toString()}:${clientName}`,
+    existingLeads,
+    applicationId: app._id,
+    name: app.name,
+    phone,
+    companyKey: jobRaw?.companyId || "",
+    clientName,
+    city,
+    locality,
+  });
+}
+
+export async function reassignSheetPartner(
+  groupKey: string,
+  input: { clientName: string; city?: string },
+) {
+  const clientName = vahanClientName(input.clientName);
+  if (!clientName) {
+    const error = new Error("Choose a partner company from the Vahan list.");
+    error.name = "BadClient";
+    throw error;
+  }
+
+  const key = groupKey.trim();
+  if (!key) return null;
+
+  const existingLeads = await PartnerLead.find({
+    source: "gsheet",
+    sourceRef: new RegExp(`^${escapeRegex(key)}:`),
+  }).sort({ priority: 1 });
+  const prior = existingLeads.find((lead) => lead.city) || existingLeads[0];
+  if (!prior) return null;
+
+  const phone = normalizeIndianMobile(prior.phone) || prior.phone;
+  if (!phone) {
+    const error = new Error("Phone must be a 10-digit mobile starting with 6, 7, 8 or 9.");
+    error.name = "BadPhone";
+    throw error;
+  }
+
+  const city = resolveReassignCity(input.city, prior.city || "");
+  const locality = prior.locality || "";
+
+  return queueReassignedLead({
+    source: "gsheet",
+    sourceRef: `${key}:${clientName}`,
+    existingLeads,
+    name: prior.name || "",
+    phone,
+    companyKey: prior.companyKey || "",
+    clientName,
+    city,
+    locality,
+  });
+}
+
+export async function reassignPartnerLead(input: {
+  source: "gigkaro" | "sheet";
+  id: string;
+  clientName: string;
+  city?: string;
+}) {
+  if (input.source === "sheet") {
+    return reassignSheetPartner(input.id, input);
+  }
+  return reassignApplicationPartner(input.id, input);
+}
