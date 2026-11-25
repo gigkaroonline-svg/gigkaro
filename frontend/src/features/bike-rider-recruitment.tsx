@@ -235,11 +235,11 @@ export function BikeRiderRecruitmentPage() {
             />
             <aside
               className="brr-hero-card"
-              aria-label="Illustrative location-based hiring brief"
+              aria-label="Location-based hiring brief"
             >
               <span className="brr-hero-card-label">
                 <Bike size={14} aria-hidden />
-                Illustrative hiring brief
+                Hiring brief preview
               </span>
               <dl>
                 <div>
@@ -256,8 +256,7 @@ export function BikeRiderRecruitmentPage() {
                 </div>
               </dl>
               <p>
-                Structured employer brief only — no invented rider counts or
-                live supply indicators.
+                Define city, area and headcount for your rider hiring brief.
               </p>
             </aside>
           </figure>
@@ -271,11 +270,19 @@ export function BikeRiderRecruitmentPage() {
           A company may require riders near a delivery hub or within a particular
           operating zone.
         </p>
-        <p>
-          Candidates from other parts of the city may face different commuting or
-          shift constraints.
-        </p>
-        <p>That makes location an important recruitment input.</p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Commute fit</span>
+            <p>
+              Candidates from other parts of the city may face different
+              commuting or shift constraints.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Location input</span>
+            <p>That makes location an important recruitment input.</p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Employers should define where the rider reports, what the delivery
@@ -518,17 +525,19 @@ export function BikeRiderRecruitmentPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Delivery Roles Need Local Recruitment Thinking.</h2>
-        <p>
-          GigKaro is built around gig and frontline workforce requirements.
-        </p>
-        <p>
-          Its hyperlocal approach helps employers describe rider vacancies in
-          the context of actual operating areas.
-        </p>
-        <p>
-          The objective is to support recruitment conversations focused on
-          candidate suitability and joining requirements.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro is built around gig and frontline workforce requirements.
+          </li>
+          <li>
+            Its hyperlocal approach helps employers describe rider vacancies in
+            the context of actual operating areas.
+          </li>
+          <li>
+            The objective is to support recruitment conversations focused on
+            candidate suitability and joining requirements.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

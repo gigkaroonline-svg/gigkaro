@@ -4,6 +4,7 @@ import {
   homeServicesProfessionalHiringDescription,
   homeServicesProfessionalHiringPath,
   homeServicesProfessionalHiringTitle,
+  homeServicesProfessionalHiringFaqs,
 } from "@/data/home-services-professional-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function homeServicesProfessionalHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: homeServicesProfessionalHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

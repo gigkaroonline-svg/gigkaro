@@ -292,15 +292,24 @@ export function LogisticsHubStaffingPage() {
           Distribution networks may operate across several cities, but each hub
           has its own staffing requirements.
         </p>
-        <p>
-          A regional sorting centre may need personnel for parcel classification.
-          A smaller local hub may need dispatch support. Another facility may
-          require workers for inbound handling or additional shifts.
-        </p>
-        <p>
-          Recruitment should reflect the tasks, location and work conditions of
-          each site.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Hub variance</span>
+            <p>
+              A regional sorting centre may need personnel for parcel
+              classification. A smaller local hub may need dispatch support.
+              Another facility may require workers for inbound handling or
+              additional shifts.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Site briefs</span>
+            <p>
+              Recruitment should reflect the tasks, location and work conditions
+              of each site.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             A broad request for logistics manpower may not provide enough detail
@@ -525,18 +534,20 @@ export function LogisticsHubStaffingPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Recruitment That Recognizes the Local Nature of Logistics.</h2>
-        <p>
-          GigKaro focuses on frontline hiring requirements across local operating
-          areas.
-        </p>
-        <p>
-          For logistics businesses, this creates a clearer way to discuss staffing
-          by facility rather than only by company-wide headcount.
-        </p>
-        <p>
-          The recruitment proposition is oriented toward actual joining outcomes,
-          subject to agreed terms.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on frontline hiring requirements across local
+            operating areas.
+          </li>
+          <li>
+            For logistics businesses, this creates a clearer way to discuss
+            staffing by facility rather than only by company-wide headcount.
+          </li>
+          <li>
+            The recruitment proposition is oriented toward actual joining
+            outcomes, subject to agreed terms.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

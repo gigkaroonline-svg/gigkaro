@@ -215,8 +215,7 @@ export function PickerPackerHiringPage() {
               decoding="async"
             />
             <figcaption>
-              Clean fulfillment work — picking and packing people, not futuristic
-              warehouse graphics.
+              Clean fulfillment work — picking and packing on the warehouse floor.
             </figcaption>
           </figure>
         </div>
@@ -225,15 +224,24 @@ export function PickerPackerHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The operational challenge</p>
         <h2>Fulfillment Capacity Depends on Workforce Planning.</h2>
-        <p>
-          Warehouses may experience changing workforce requirements due to order
-          volumes, new facilities, additional shifts or employee departures.
-        </p>
-        <p>
-          A recruitment request should explain the type of facility and the work
-          involved. Picking small consumer goods may involve different
-          responsibilities from handling bulky inventory.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Demand shifts</span>
+            <p>
+              Warehouses may experience changing workforce requirements due to
+              order volumes, new facilities, additional shifts or employee
+              departures.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Work type</span>
+            <p>
+              A recruitment request should explain the type of facility and the
+              work involved. Picking small consumer goods may involve different
+              responsibilities from handling bulky inventory.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Packing fragile products may require different procedures from

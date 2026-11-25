@@ -308,8 +308,7 @@ export function SalonStaffRecruitmentPage() {
                 decoding="async"
               />
               <figcaption>
-                Editorial salon workforce context — not a consumer booking or
-                availability panel.
+                Salon floor staffing for stylists, assistants and front-desk roles.
               </figcaption>
             </figure>
             <aside
@@ -333,8 +332,7 @@ export function SalonStaffRecruitmentPage() {
                 </div>
               </dl>
               <p>
-                Structured employer brief only — no fabricated partnerships,
-                testimonials or hiring guarantees.
+                Define location, roles and eligibility for your hiring brief.
               </p>
             </aside>
           </div>
@@ -656,22 +654,24 @@ export function SalonStaffRecruitmentPage() {
         <h2>
           Local Recruitment for Beauty Businesses That Operate Through People.
         </h2>
-        <p>
-          GigKaro focuses on local gig and frontline workforce requirements.
-        </p>
-        <p>
-          For salon businesses, this means recruitment discussions built around
-          individual outlets and professional categories.
-        </p>
-        <p>
-          The objective is to support relevant candidate sourcing for clearly
-          defined vacancies.
-        </p>
-        <p>
-          GigKaro should not be presented as certifying salon professionals,
-          guaranteeing hiring timelines or verifying every practical skill
-          unless that scope is separately confirmed.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on local gig and frontline workforce requirements.
+          </li>
+          <li>
+            For salon businesses, this means recruitment discussions built
+            around individual outlets and professional categories.
+          </li>
+          <li>
+            The objective is to support relevant candidate sourcing for clearly
+            defined vacancies.
+          </li>
+          <li>
+            GigKaro should not be presented as certifying salon professionals,
+            guaranteeing hiring timelines or verifying every practical skill
+            unless that scope is separately confirmed.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

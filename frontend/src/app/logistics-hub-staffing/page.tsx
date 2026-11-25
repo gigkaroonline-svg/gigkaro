@@ -4,6 +4,7 @@ import {
   logisticsHubStaffingDescription,
   logisticsHubStaffingPath,
   logisticsHubStaffingTitle,
+  logisticsHubStaffingFaqs,
 } from "@/data/logistics-hub-staffing";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function logisticsHubStaffingGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: logisticsHubStaffingFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

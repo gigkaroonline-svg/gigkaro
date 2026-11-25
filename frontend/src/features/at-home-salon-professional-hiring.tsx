@@ -313,8 +313,7 @@ export function AtHomeSalonProfessionalHiringPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic residential beauty-service context — not a live
-                availability or ratings panel.
+                At-home beauty professionals for neighbourhood service areas.
               </figcaption>
             </figure>
             <aside
@@ -338,8 +337,7 @@ export function AtHomeSalonProfessionalHiringPage() {
                 </div>
               </dl>
               <p>
-                Structured employer brief only — no fictional ratings,
-                testimonials or availability claims.
+                Define location, roles and eligibility for your hiring brief.
               </p>
             </aside>
           </div>
@@ -353,14 +351,23 @@ export function AtHomeSalonProfessionalHiringPage() {
           At-home beauty platforms may offer appointments across several
           neighborhoods.
         </p>
-        <p>
-          But professional suitability depends on more than service category
-          alone.
-        </p>
-        <p>
-          Businesses must consider practical skills, hygiene procedures,
-          equipment requirements, travel conditions and working arrangements.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Beyond category</span>
+            <p>
+              But professional suitability depends on more than service category
+              alone.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Operating fit</span>
+            <p>
+              Businesses must consider practical skills, hygiene procedures,
+              equipment requirements, travel conditions and working
+              arrangements.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             A professional suited to salon-based work may need additional
@@ -671,18 +678,20 @@ export function AtHomeSalonProfessionalHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Hyperlocal Recruitment for At-Home Service Networks.</h2>
-        <p>
-          GigKaro focuses on gig and frontline workforce requirements across
-          local operating areas.
-        </p>
-        <p>
-          For at-home beauty platforms, this supports recruitment discussions
-          organized around service categories and neighborhoods.
-        </p>
-        <p>
-          The objective is to help businesses explore relevant professional
-          sourcing opportunities.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on gig and frontline workforce requirements across
+            local operating areas.
+          </li>
+          <li>
+            For at-home beauty platforms, this supports recruitment discussions
+            organized around service categories and neighborhoods.
+          </li>
+          <li>
+            The objective is to help businesses explore relevant professional
+            sourcing opportunities.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

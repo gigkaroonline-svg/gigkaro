@@ -193,7 +193,7 @@ export function DeliveryWorkforceExpansionPage() {
         ? `Multi-city workforce expansion planner:\n${planLines.join("\n")}`
         : "",
       eligibility:
-        "Multi-city delivery expansion hiring. Location-level roles and headcount listed in additional notes. Planning framework only — not a fulfillment guarantee.",
+        "Multi-city delivery expansion hiring. Location-level roles and headcount listed in additional notes.",
     });
     trackEmployerCta(SOURCE, "expansion_planner_continue", "#final-cta");
     document.getElementById("final-cta")?.scrollIntoView({
@@ -271,13 +271,13 @@ export function DeliveryWorkforceExpansionPage() {
           </div>
           <aside
             className="dwe-hero-panel"
-            aria-label="Illustrative expansion planning interface"
+            aria-label="Expansion planning interface"
           >
             <div className="dwe-hero-panel-head">
               <Map size={16} aria-hidden />
               <div>
                 <strong>Expansion planning interface</strong>
-                <span>Illustrative rows — not a live workforce supply dashboard</span>
+                <span>Add expansion rows by city, area, role and headcount</span>
               </div>
             </div>
             <div className="dwe-hero-table" role="table">
@@ -322,12 +322,27 @@ export function DeliveryWorkforceExpansionPage() {
           launch dates.
         </p>
         <p>Recruitment requires more specific information.</p>
-        <ul className="hds-checklist dwe-problem-list">
-          <li>Where will workers report?</li>
-          <li>What roles are needed at each location?</li>
-          <li>How many vacancies are approved?</li>
-          <li>What qualifications and work conditions apply?</li>
-          <li>When should selected candidates join?</li>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Report location</span>
+            <p>Where will workers report?</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Role mix</span>
+            <p>What roles are needed at each location?</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Headcount</span>
+            <p>How many vacancies are approved?</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Eligibility</span>
+            <p>What qualifications and work conditions apply?</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Joining date</span>
+            <p>When should selected candidates join?</p>
+          </li>
         </ul>
         <aside className="dph-callout">
           <p>
@@ -400,7 +415,7 @@ export function DeliveryWorkforceExpansionPage() {
         <p>
           Add and remove city or hub rows, validate headcount and submit a
           consolidated requirement. This planner structures employer input — it
-          is not a live supply dashboard.
+          collects expansion requirements in one employer enquiry.
         </p>
 
         <div className="dss-brief panel dwe-planner">

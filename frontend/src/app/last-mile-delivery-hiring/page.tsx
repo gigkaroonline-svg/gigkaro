@@ -4,6 +4,7 @@ import {
   lastMileDeliveryHiringDescription,
   lastMileDeliveryHiringPath,
   lastMileDeliveryHiringTitle,
+  lastMileDeliveryHiringFaqs,
 } from "@/data/last-mile-delivery-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function lastMileDeliveryHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: lastMileDeliveryHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

@@ -4,6 +4,7 @@ import {
   pickerPackerHiringDescription,
   pickerPackerHiringPath,
   pickerPackerHiringTitle,
+  pickerPackerHiringFaqs,
 } from "@/data/picker-packer-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function pickerPackerHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: pickerPackerHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

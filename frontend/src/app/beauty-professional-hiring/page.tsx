@@ -4,6 +4,7 @@ import {
   beautyProfessionalHiringDescription,
   beautyProfessionalHiringPath,
   beautyProfessionalHiringTitle,
+  beautyProfessionalHiringFaqs,
 } from "@/data/beauty-professional-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function beautyProfessionalHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: beautyProfessionalHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

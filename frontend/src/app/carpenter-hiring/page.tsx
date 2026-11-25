@@ -4,6 +4,7 @@ import {
   carpenterHiringDescription,
   carpenterHiringPath,
   carpenterHiringTitle,
+  carpenterHiringFaqs,
 } from "@/data/carpenter-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function carpenterHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: carpenterHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

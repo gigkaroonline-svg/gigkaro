@@ -4,6 +4,7 @@ import {
   quickCommerceHiringDescription,
   quickCommerceHiringPath,
   quickCommerceHiringTitle,
+  quickCommerceHiringFaqs,
 } from "@/data/quick-commerce-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function quickCommerceHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: quickCommerceHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

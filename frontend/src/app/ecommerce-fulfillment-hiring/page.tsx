@@ -4,6 +4,7 @@ import {
   ecommerceFulfillmentHiringDescription,
   ecommerceFulfillmentHiringPath,
   ecommerceFulfillmentHiringTitle,
+  ecommerceFulfillmentHiringFaqs,
 } from "@/data/ecommerce-fulfillment-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function ecommerceFulfillmentHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: ecommerceFulfillmentHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

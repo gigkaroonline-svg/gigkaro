@@ -311,8 +311,7 @@ export function BeautyProfessionalHiringPage() {
                 decoding="async"
               />
               <figcaption>
-                Editorial B2B workforce context — not a consumer beauty booking
-                promotion.
+                Beauty professionals for salon and studio workforce planning.
               </figcaption>
             </figure>
             <aside
@@ -336,8 +335,7 @@ export function BeautyProfessionalHiringPage() {
                 </div>
               </dl>
               <p>
-                Structured employer brief only — no glamour claims or booking
-                promises.
+                Define location, roles and eligibility for your beauty hiring brief.
               </p>
             </aside>
           </div>
@@ -354,14 +352,22 @@ export function BeautyProfessionalHiringPage() {
           Beauty businesses may offer multiple service categories across several
           neighborhoods.
         </p>
-        <p>
-          But a professional suitable for one service may not be qualified for
-          another.
-        </p>
-        <p>
-          Hair styling, skincare, nail services and grooming involve different
-          skills, tools and training.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Skill match</span>
+            <p>
+              But a professional suitable for one service may not be qualified
+              for another.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Service scope</span>
+            <p>
+              Hair styling, skincare, nail services and grooming involve
+              different skills, tools and training.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             A recruitment plan must distinguish these requirements. Employers
@@ -658,19 +664,21 @@ export function BeautyProfessionalHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Recruitment for Professional-Led Service Businesses.</h2>
-        <p>
-          GigKaro&apos;s hyperlocal workforce positioning helps beauty
-          businesses describe hiring requirements in terms of actual service
-          categories and operating areas.
-        </p>
-        <p>
-          The objective is to support relevant candidate sourcing for clearly
-          defined professional roles.
-        </p>
-        <p>
-          GigKaro should not be presented as certifying beauty professionals,
-          providing customer bookings or guaranteeing service quality.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro&apos;s hyperlocal workforce positioning helps beauty
+            businesses describe hiring requirements in terms of actual service
+            categories and operating areas.
+          </li>
+          <li>
+            The objective is to support relevant candidate sourcing for clearly
+            defined professional roles.
+          </li>
+          <li>
+            GigKaro should not be presented as certifying beauty professionals,
+            providing customer bookings or guaranteeing service quality.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

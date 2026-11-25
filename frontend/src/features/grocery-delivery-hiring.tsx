@@ -273,14 +273,23 @@ export function GroceryDeliveryHiringPage() {
           Grocery delivery businesses may serve neighborhoods through stores,
           dark stores or other fulfillment locations.
         </p>
-        <p>
-          Each service area can have different rider requirements, reporting
-          locations and operating schedules.
-        </p>
-        <p>
-          A supermarket adding home delivery may need a different recruitment
-          approach from a business opening multiple grocery delivery hubs.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Area variance</span>
+            <p>
+              Each service area can have different rider requirements, reporting
+              locations and operating schedules.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Model fit</span>
+            <p>
+              A supermarket adding home delivery may need a different
+              recruitment approach from a business opening multiple grocery
+              delivery hubs.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Employers should define their operating model before sourcing
@@ -335,8 +344,7 @@ export function GroceryDeliveryHiringPage() {
           <div className="dss-brief-copy">
             <h3>Grocery Delivery Zone Planner</h3>
             <p>
-              Genuine requirement submission module for store-linked grocery
-              hiring — not a live rider availability map.
+              Requirement submission for store-linked grocery delivery hiring.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -510,19 +518,23 @@ export function GroceryDeliveryHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Hyperlocal Recruitment for a Hyperlocal Business.</h2>
-        <p>Grocery delivery operates through local service areas.</p>
-        <p>
-          GigKaro&apos;s recruitment positioning is built around that geographic
-          reality.
-        </p>
-        <p>
-          Employers can discuss workforce needs in terms of actual stores, hubs
-          and delivery zones rather than broad city-level assumptions.
-        </p>
-        <p>
-          The focus remains on frontline recruitment and joining-oriented
-          commercial engagement.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            Grocery delivery operates through local service areas.
+          </li>
+          <li>
+            GigKaro&apos;s recruitment positioning is built around that
+            geographic reality.
+          </li>
+          <li>
+            Employers can discuss workforce needs in terms of actual stores,
+            hubs and delivery zones rather than broad city-level assumptions.
+          </li>
+          <li>
+            The focus remains on frontline recruitment and joining-oriented
+            commercial engagement.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

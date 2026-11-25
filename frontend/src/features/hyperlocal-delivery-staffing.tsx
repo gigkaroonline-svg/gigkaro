@@ -307,13 +307,12 @@ export function HyperlocalDeliveryStaffingPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic neighborhood delivery context — not a live rider
-                availability map.
+                Neighbourhood delivery riders for hyperlocal routes.
               </figcaption>
             </figure>
             <aside
               className="hds-hero-chain"
-              aria-label="Illustrative location hiring sequence"
+              aria-label="Location hiring sequence"
             >
               <p className="hds-hero-chain-label">Requirement sequence</p>
               <ol>
@@ -325,8 +324,7 @@ export function HyperlocalDeliveryStaffingPage() {
                 ))}
               </ol>
               <p>
-                Illustrative planning steps only. No fictional live rider
-                counts.
+                City → neighbourhood → role → headcount for your delivery brief.
               </p>
             </aside>
           </div>
@@ -340,15 +338,24 @@ export function HyperlocalDeliveryStaffingPage() {
           Consider a business operating delivery services across several
           neighborhoods.
         </p>
-        <p>
-          One location may need riders for evening operations. Another may be
-          opening a new delivery hub. A third may require replacement workers.
-        </p>
-        <p>
-          These requirements may belong to the same business, but they are not
-          identical. Each vacancy has its own location, schedule and operating
-          conditions.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Local variance</span>
+            <p>
+              One location may need riders for evening operations. Another may
+              be opening a new delivery hub. A third may require replacement
+              workers.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Distinct vacancies</span>
+            <p>
+              These requirements may belong to the same business, but they are
+              not identical. Each vacancy has its own location, schedule and
+              operating conditions.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Hyperlocal recruitment begins by making those differences visible.
@@ -621,18 +628,20 @@ export function HyperlocalDeliveryStaffingPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Hyperlocal Hiring Is More Than a Geographic Filter.</h2>
-        <p>
-          A location-first recruitment approach recognizes that frontline work
-          happens in specific places.
-        </p>
-        <p>
-          GigKaro focuses on local gig and frontline hiring requirements rather
-          than treating all vacancies within a city as interchangeable.
-        </p>
-        <p>
-          For employers, the value is a clearer way to define workforce needs
-          and explore relevant candidate sourcing.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            A location-first recruitment approach recognizes that frontline work
+            happens in specific places.
+          </li>
+          <li>
+            GigKaro focuses on local gig and frontline hiring requirements
+            rather than treating all vacancies within a city as interchangeable.
+          </li>
+          <li>
+            For employers, the value is a clearer way to define workforce needs
+            and explore relevant candidate sourcing.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

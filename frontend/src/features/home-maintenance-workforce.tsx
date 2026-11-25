@@ -320,8 +320,7 @@ export function HomeMaintenanceWorkforcePage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic residential maintenance context — not a live
-                professional supply dashboard.
+                Residential maintenance professionals for local service areas.
               </figcaption>
             </figure>
             <aside
@@ -339,8 +338,7 @@ export function HomeMaintenanceWorkforcePage() {
                 ))}
               </dl>
               <p>
-                Structured employer brief only — no fictional ratings or
-                partnership claims.
+                Define location, roles and eligibility for your hiring brief.
               </p>
             </aside>
           </div>
@@ -356,22 +354,36 @@ export function HomeMaintenanceWorkforcePage() {
         <p>
           Different maintenance requests require different qualifications.
         </p>
-        <p>
-          An electrical issue cannot be treated like a general housekeeping
-          task.
-        </p>
-        <p>
-          An appliance repair may require equipment-specific technical
-          knowledge.
-        </p>
-        <p>
-          A plumbing problem may require experience with particular fixtures or
-          systems.
-        </p>
-        <p>
-          Businesses must define the work and determine the required competence
-          before recruiting.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Electrical</span>
+            <p>
+              An electrical issue cannot be treated like a general housekeeping
+              task.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Appliances</span>
+            <p>
+              An appliance repair may require equipment-specific technical
+              knowledge.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Plumbing</span>
+            <p>
+              A plumbing problem may require experience with particular fixtures
+              or systems.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Clear briefs</span>
+            <p>
+              Businesses must define the work and determine the required
+              competence before recruiting.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             The challenge becomes more complex when a service company operates
@@ -669,22 +681,24 @@ export function HomeMaintenanceWorkforcePage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Hyperlocal Recruitment for Real-World Service Operations.</h2>
-        <p>
-          GigKaro focuses on local gig and frontline workforce requirements.
-        </p>
-        <p>
-          For home maintenance businesses, that means recruitment discussions
-          organized around trade categories and actual service areas.
-        </p>
-        <p>
-          The objective is to support relevant candidate sourcing for clearly
-          defined roles.
-        </p>
-        <p>
-          GigKaro should not be presented as certifying professionals, managing
-          customer appointments or guaranteeing technical qualification unless
-          those capabilities are independently verified.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on local gig and frontline workforce requirements.
+          </li>
+          <li>
+            For home maintenance businesses, that means recruitment discussions
+            organized around trade categories and actual service areas.
+          </li>
+          <li>
+            The objective is to support relevant candidate sourcing for clearly
+            defined roles.
+          </li>
+          <li>
+            GigKaro should not be presented as certifying professionals,
+            managing customer appointments or guaranteeing technical
+            qualification unless those capabilities are independently verified.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

@@ -384,8 +384,7 @@ export function PestControlTechnicianHiringPage() {
               <ClipboardList size={18} aria-hidden /> Safety-led hiring brief
             </h3>
             <p>
-              Training and authorization first — not a live pest technician
-              availability map.
+              Training and authorization first — capture eligibility before headcount.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -582,20 +581,22 @@ export function PestControlTechnicianHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Recruitment for Specialized Service Operations.</h2>
-        <p>
-          GigKaro focuses on frontline workforce recruitment organized around
-          actual operating locations. For pest management businesses, the
-          role&apos;s technical and safety requirements are essential parts of
-          the hiring brief.
-        </p>
-        <p>
-          The objective is to support relevant candidate sourcing discussions
-          without substituting for employer qualification checks.
-        </p>
-        <p>
-          GigKaro should not be presented as certifying pest control technicians
-          or guaranteeing treatment outcomes.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on frontline workforce recruitment organized around
+            actual operating locations. For pest management businesses, the
+            role&apos;s technical and safety requirements are essential parts of
+            the hiring brief.
+          </li>
+          <li>
+            The objective is to support relevant candidate sourcing discussions
+            without substituting for employer qualification checks.
+          </li>
+          <li>
+            GigKaro should not be presented as certifying pest control
+            technicians or guaranteeing treatment outcomes.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

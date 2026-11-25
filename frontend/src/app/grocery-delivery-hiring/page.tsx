@@ -4,6 +4,7 @@ import {
   groceryDeliveryHiringDescription,
   groceryDeliveryHiringPath,
   groceryDeliveryHiringTitle,
+  groceryDeliveryHiringFaqs,
 } from "@/data/grocery-delivery-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function groceryDeliveryHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: groceryDeliveryHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

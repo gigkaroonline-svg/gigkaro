@@ -4,6 +4,7 @@ import {
   darkStoreStaffingDescription,
   darkStoreStaffingPath,
   darkStoreStaffingTitle,
+  darkStoreStaffingFaqs,
 } from "@/data/dark-store-staffing";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function darkStoreStaffingGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: darkStoreStaffingFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

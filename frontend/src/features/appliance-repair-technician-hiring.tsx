@@ -265,8 +265,7 @@ export function ApplianceRepairTechnicianHiringPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic appliance service context — no invented certifications
-                or repair success rates.
+                Appliance repair technicians for home and commercial service calls.
               </figcaption>
             </figure>
             <aside
@@ -321,16 +320,24 @@ export function ApplianceRepairTechnicianHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The recruitment challenge</p>
         <h2>Technical Service Hiring Is Equipment-Specific.</h2>
-        <p>
-          A technician experienced with one appliance category may not be
-          qualified to work on another.
-        </p>
-        <p>
-          Refrigeration equipment, washing machines, kitchen appliances and
-          other devices involve different systems and safety requirements.
-          Employers should specify the equipment, tasks and technical competence
-          required.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Category fit</span>
+            <p>
+              A technician experienced with one appliance category may not be
+              qualified to work on another.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Equipment brief</span>
+            <p>
+              Refrigeration equipment, washing machines, kitchen appliances and
+              other devices involve different systems and safety requirements.
+              Employers should specify the equipment, tasks and technical
+              competence required.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             The objective is to distinguish relevant experience from a generic
@@ -407,8 +414,7 @@ export function ApplianceRepairTechnicianHiringPage() {
               <ClipboardList size={18} aria-hidden /> Equipment-led hiring brief
             </h3>
             <p>
-              Multiple appliance categories supported — not a live technician
-              supply map.
+              Multiple appliance categories supported in one hiring brief.
             </p>
           </div>
           <fieldset className="art-equipment-fieldset">
@@ -600,19 +606,21 @@ export function ApplianceRepairTechnicianHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Recruitment for Equipment-Specific Service Roles.</h2>
-        <p>
-          GigKaro&apos;s hyperlocal workforce positioning helps employers
-          describe technician vacancies by both service area and technical
-          requirement.
-        </p>
-        <p>
-          The objective is to support relevant candidate sourcing discussions
-          for defined field-service roles.
-        </p>
-        <p>
-          GigKaro should not be described as certifying technicians, operating
-          repair centres or guaranteeing service outcomes.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro&apos;s hyperlocal workforce positioning helps employers
+            describe technician vacancies by both service area and technical
+            requirement.
+          </li>
+          <li>
+            The objective is to support relevant candidate sourcing discussions
+            for defined field-service roles.
+          </li>
+          <li>
+            GigKaro should not be described as certifying technicians, operating
+            repair centres or guaranteeing service outcomes.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

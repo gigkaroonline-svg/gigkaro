@@ -212,8 +212,7 @@ export function LastMileDeliveryHiringPage() {
               decoding="async"
             />
             <figcaption>
-              Operational reliability starts with people ready to join near the
-              hub — not speed claims or invented route maps.
+              Operational reliability starts with people ready to join near the hub.
             </figcaption>
           </figure>
         </div>
@@ -228,14 +227,22 @@ export function LastMileDeliveryHiringPage() {
           A distribution business may serve several cities, but its delivery
           requirements are experienced locally.
         </p>
-        <p>
-          Different service zones can have different delivery volumes, travel
-          conditions and workforce requirements.
-        </p>
-        <p>
-          Employers may need personnel for route-based deliveries, parcel
-          distribution, e-commerce orders or hyperlocal operations.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Zone variance</span>
+            <p>
+              Different service zones can have different delivery volumes,
+              travel conditions and workforce requirements.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Role mix</span>
+            <p>
+              Employers may need personnel for route-based deliveries, parcel
+              distribution, e-commerce orders or hyperlocal operations.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Recruitment should account for these differences. The objective is
@@ -297,8 +304,7 @@ export function LastMileDeliveryHiringPage() {
           ))}
         </div>
         <p className="lmh-hierarchy-note">
-          This diagram structures the hiring brief only. It does not display
-          invented delivery routes or live worker density.
+          This diagram structures the hiring brief from hub to route coverage.
         </p>
       </section>
 

@@ -293,17 +293,26 @@ export function HomeCleaningStaffHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The business problem</p>
         <h2>A Service Experience Depends on Workforce Readiness.</h2>
-        <p>
-          Cleaning businesses may offer routine home cleaning, deep cleaning,
-          move-in cleaning or other specialized services. Different services
-          involve different tools, procedures and work conditions.
-        </p>
-        <p>
-          A company expanding into a new neighborhood may need additional
-          professionals. Another may require workers for recurring appointments.
-          Recruitment should therefore reflect the service model and actual job
-          responsibilities.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Service mix</span>
+            <p>
+              Cleaning businesses may offer routine home cleaning, deep
+              cleaning, move-in cleaning or other specialized services.
+              Different services involve different tools, procedures and work
+              conditions.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Hiring context</span>
+            <p>
+              A company expanding into a new neighborhood may need additional
+              professionals. Another may require workers for recurring
+              appointments. Recruitment should therefore reflect the service
+              model and actual job responsibilities.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Employers should communicate expectations clearly and provide
@@ -362,8 +371,7 @@ export function HomeCleaningStaffHiringPage() {
               planner
             </h3>
             <p>
-              Category and operating area first — not a live cleaner
-              availability dashboard.
+              Category and operating area first — then headcount and schedule.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -560,20 +568,22 @@ export function HomeCleaningStaffHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Recruitment That Starts With the Service Location.</h2>
-        <p>
-          GigKaro focuses on local frontline workforce requirements. For
-          cleaning service businesses, the operating area and type of service
-          are important recruitment inputs.
-        </p>
-        <p>
-          The objective is to help employers describe those needs clearly and
-          explore relevant local recruitment opportunities.
-        </p>
-        <p>
-          GigKaro should not be presented as training cleaning professionals,
-          managing customer service delivery or guaranteeing worker
-          availability.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on local frontline workforce requirements. For
+            cleaning service businesses, the operating area and type of service
+            are important recruitment inputs.
+          </li>
+          <li>
+            The objective is to help employers describe those needs clearly and
+            explore relevant local recruitment opportunities.
+          </li>
+          <li>
+            GigKaro should not be presented as training cleaning professionals,
+            managing customer service delivery or guaranteeing worker
+            availability.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

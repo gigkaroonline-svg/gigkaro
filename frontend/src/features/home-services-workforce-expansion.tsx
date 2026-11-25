@@ -237,7 +237,7 @@ export function HomeServicesWorkforceExpansionPage() {
         ? `Service expansion planner:\n${planLines.join("\n")}`
         : "",
       eligibility:
-        "Multi-city home-services expansion hiring. Location-level categories and headcount listed in additional notes. Planning framework only — not a fulfillment guarantee.",
+        "Multi-city home-services expansion hiring. Location-level categories and headcount listed in additional notes.",
     });
     trackEmployerCta(SOURCE, "service_expansion_planner_continue", "#final-cta");
     document.getElementById("final-cta")?.scrollIntoView({
@@ -329,8 +329,7 @@ export function HomeServicesWorkforceExpansionPage() {
               <div>
                 <strong>Service expansion planner</strong>
                 <span>
-                  Add cities and categories — planning brief only, not live
-                  supply
+                  Add cities and categories to build your expansion hiring brief.
                 </span>
               </div>
             </div>
@@ -472,11 +471,22 @@ export function HomeServicesWorkforceExpansionPage() {
           A home-services business may launch electrical repairs, plumbing,
           appliance servicing and cleaning in the same market.
         </p>
-        <p>Each category requires different professional skills.</p>
-        <p>Each neighborhood may have different operating conditions.</p>
-        <p>
-          A single city-level headcount cannot fully describe these needs.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Skill categories</span>
+            <p>Each category requires different professional skills.</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Local conditions</span>
+            <p>Each neighborhood may have different operating conditions.</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Beyond headcount</span>
+            <p>
+              A single city-level headcount cannot fully describe these needs.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Recruitment planning should separate locations, categories,
@@ -551,8 +561,7 @@ export function HomeServicesWorkforceExpansionPage() {
         <h2>Service Expansion Planner</h2>
         <p>
           Add multiple cities, service categories, areas and headcounts in one
-          enquiry. This planner structures employer input — it is not a live
-          supply dashboard.
+          enquiry.
         </p>
 
         <div className="dss-brief panel dwe-planner">

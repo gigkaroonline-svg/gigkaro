@@ -230,16 +230,25 @@ export function DarkStoreStaffingPage() {
           Two dark stores in the same city may have different staffing
           requirements.
         </p>
-        <p>
-          One may operate with extended shifts. Another may need additional
-          inventory support. A newly launched facility may need a complete
-          opening team.
-        </p>
-        <p>
-          Recruitment requirements should reflect these differences. Employers
-          should define the number of workers required, role responsibilities,
-          workplace conditions and expected joining schedule for each facility.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Store variance</span>
+            <p>
+              One may operate with extended shifts. Another may need additional
+              inventory support. A newly launched facility may need a complete
+              opening team.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Clear briefs</span>
+            <p>
+              Recruitment requirements should reflect these differences.
+              Employers should define the number of workers required, role
+              responsibilities, workplace conditions and expected joining
+              schedule for each facility.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             A generic request for “warehouse staff” may not capture the

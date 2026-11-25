@@ -4,6 +4,7 @@ import {
   deliveryWorkforceExpansionDescription,
   deliveryWorkforceExpansionPath,
   deliveryWorkforceExpansionTitle,
+  deliveryWorkforceExpansionFaqs,
 } from "@/data/delivery-workforce-expansion";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function deliveryWorkforceExpansionGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: deliveryWorkforceExpansionFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

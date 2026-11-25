@@ -240,8 +240,7 @@ export function DriverRecruitmentPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic fleet context — GigKaro does not own or operate these
-                vehicles.
+                Fleet drivers for local and city route operations.
               </figcaption>
             </figure>
             <aside className="drv-hero-module" aria-label="Eligibility enquiry module">
@@ -277,14 +276,22 @@ export function DriverRecruitmentPage() {
           Different vehicles and operating environments require different
           qualifications.
         </p>
-        <p>
-          A local delivery van driver may have different responsibilities from a
-          driver working on longer distribution routes.
-        </p>
-        <p>
-          Employers must define the relevant vehicle category, license
-          requirements, experience expectations and work schedule.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Role variance</span>
+            <p>
+              A local delivery van driver may have different responsibilities
+              from a driver working on longer distribution routes.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Eligibility</span>
+            <p>
+              Employers must define the relevant vehicle category, license
+              requirements, experience expectations and work schedule.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Where applicable, they should also specify route conditions,
@@ -364,8 +371,7 @@ export function DriverRecruitmentPage() {
               <IdCard size={18} aria-hidden /> Vehicle &amp; eligibility brief
             </h3>
             <p>
-              Prominent vehicle and license fields for fleet hiring — not a live
-              driver supply dashboard.
+              Prominent vehicle and license fields for fleet hiring requirements.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -557,18 +563,20 @@ export function DriverRecruitmentPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>A Local Recruitment Approach for Fleet Operations.</h2>
-        <p>
-          Fleet hiring requirements are often tied to specific depots, routes and
-          vehicle categories.
-        </p>
-        <p>
-          GigKaro&apos;s hyperlocal recruitment positioning allows employers to
-          describe these requirements more precisely.
-        </p>
-        <p>
-          The objective is to support suitable candidate sourcing discussions for
-          frontline transport roles.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            Fleet hiring requirements are often tied to specific depots, routes
+            and vehicle categories.
+          </li>
+          <li>
+            GigKaro&apos;s hyperlocal recruitment positioning allows employers
+            to describe these requirements more precisely.
+          </li>
+          <li>
+            The objective is to support suitable candidate sourcing discussions
+            for frontline transport roles.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

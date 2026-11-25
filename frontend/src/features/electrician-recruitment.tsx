@@ -257,8 +257,7 @@ export function ElectricianRecruitmentPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic technical service context — unsafe electrical work is
-                not shown.
+                Licensed electrical service work in residential and commercial sites.
               </figcaption>
             </figure>
             <aside
@@ -293,16 +292,25 @@ export function ElectricianRecruitmentPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The hiring problem</p>
         <h2>A Job Title Cannot Establish Electrical Competence.</h2>
-        <p>
-          The term “electrician” may describe different responsibilities across
-          businesses.
-        </p>
-        <p>
-          A residential service company may require professionals for defined
-          household electrical tasks. A facility management company may need
-          personnel familiar with commercial electrical systems. An industrial
-          operation may require specialized qualifications and authorization.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Title ambiguity</span>
+            <p>
+              The term “electrician” may describe different responsibilities
+              across businesses.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Context variance</span>
+            <p>
+              A residential service company may require professionals for
+              defined household electrical tasks. A facility management company
+              may need personnel familiar with commercial electrical systems. An
+              industrial operation may require specialized qualifications and
+              authorization.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             These roles should not be treated as interchangeable. Employers must
@@ -381,8 +389,7 @@ export function ElectricianRecruitmentPage() {
               <IdCard size={18} aria-hidden /> Qualification-led hiring brief
             </h3>
             <p>
-              Technical eligibility first — not a live electrician availability
-              map.
+              Technical eligibility first — then location and headcount.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -588,18 +595,21 @@ export function ElectricianRecruitmentPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Recruitment for Technical Service Networks.</h2>
-        <p>
-          GigKaro&apos;s frontline hiring focus allows businesses to describe
-          electrician requirements in the context of actual service locations.
-        </p>
-        <p>
-          The objective is to explore relevant recruitment opportunities for
-          clearly defined technical roles.
-        </p>
-        <p>
-          GigKaro should not be presented as licensing electricians, certifying
-          technical competence or managing electrical service delivery.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro&apos;s frontline hiring focus allows businesses to describe
+            electrician requirements in the context of actual service locations.
+          </li>
+          <li>
+            The objective is to explore relevant recruitment opportunities for
+            clearly defined technical roles.
+          </li>
+          <li>
+            GigKaro should not be presented as licensing electricians,
+            certifying technical competence or managing electrical service
+            delivery.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

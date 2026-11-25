@@ -4,6 +4,7 @@ import {
   bikeRiderRecruitmentDescription,
   bikeRiderRecruitmentPath,
   bikeRiderRecruitmentTitle,
+  bikeRiderRecruitmentFaqs,
 } from "@/data/bike-rider-recruitment";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function bikeRiderRecruitmentGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: bikeRiderRecruitmentFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

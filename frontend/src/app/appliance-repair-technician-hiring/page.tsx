@@ -4,6 +4,7 @@ import {
   applianceRepairTechnicianHiringDescription,
   applianceRepairTechnicianHiringPath,
   applianceRepairTechnicianHiringTitle,
+  applianceRepairTechnicianHiringFaqs,
 } from "@/data/appliance-repair-technician-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function applianceRepairTechnicianHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: applianceRepairTechnicianHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

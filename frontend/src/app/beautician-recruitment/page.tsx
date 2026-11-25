@@ -4,6 +4,7 @@ import {
   beauticianRecruitmentDescription,
   beauticianRecruitmentPath,
   beauticianRecruitmentTitle,
+  beauticianRecruitmentFaqs,
 } from "@/data/beautician-recruitment";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function beauticianRecruitmentGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: beauticianRecruitmentFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

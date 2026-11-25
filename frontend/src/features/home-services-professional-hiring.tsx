@@ -322,8 +322,7 @@ export function HomeServicesProfessionalHiringPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic residential service context — not a live professional
-                supply dashboard.
+                Home-service professionals for neighbourhood work areas.
               </figcaption>
             </figure>
             <aside
@@ -347,8 +346,7 @@ export function HomeServicesProfessionalHiringPage() {
                 </div>
               </dl>
               <p>
-                Structured employer brief only — no fictional ratings or
-                partnership claims.
+                Define location, roles and eligibility for your hiring brief.
               </p>
             </aside>
           </div>
@@ -364,17 +362,25 @@ export function HomeServicesProfessionalHiringPage() {
           A home-services business may invest in technology, customer
           acquisition and geographic expansion.
         </p>
-        <p>
-          Yet every completed service still requires a person with the relevant
-          skills and availability.
-        </p>
-        <p>
-          Different service categories have different recruitment requirements.
-          An electrician needs different qualifications from a cleaning
-          professional. An appliance technician may require equipment-specific
-          experience. A beauty professional may need practical service skills
-          and relevant training.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">People deliver</span>
+            <p>
+              Yet every completed service still requires a person with the
+              relevant skills and availability.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Category fit</span>
+            <p>
+              Different service categories have different recruitment
+              requirements. An electrician needs different qualifications from a
+              cleaning professional. An appliance technician may require
+              equipment-specific experience. A beauty professional may need
+              practical service skills and relevant training.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Recruitment must therefore begin with the service category and
@@ -673,19 +679,21 @@ export function HomeServicesProfessionalHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Professional Networks Start With Local Recruitment.</h2>
-        <p>
-          GigKaro&apos;s focus on hyperlocal frontline and gig hiring aligns
-          with the distributed nature of home-services businesses.
-        </p>
-        <p>
-          The objective is to connect clearly defined professional requirements
-          with relevant local recruitment opportunities.
-        </p>
-        <p>
-          GigKaro should not be presented as certifying professionals, managing
-          customer appointments or guaranteeing service quality unless those
-          capabilities are independently verified.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro&apos;s focus on hyperlocal frontline and gig hiring aligns
+            with the distributed nature of home-services businesses.
+          </li>
+          <li>
+            The objective is to connect clearly defined professional
+            requirements with relevant local recruitment opportunities.
+          </li>
+          <li>
+            GigKaro should not be presented as certifying professionals,
+            managing customer appointments or guaranteeing service quality
+            unless those capabilities are independently verified.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

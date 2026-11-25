@@ -4,6 +4,7 @@ import {
   homeServicesWorkforceExpansionDescription,
   homeServicesWorkforceExpansionPath,
   homeServicesWorkforceExpansionTitle,
+  homeServicesWorkforceExpansionFaqs,
 } from "@/data/home-services-workforce-expansion";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function homeServicesWorkforceExpansionGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: homeServicesWorkforceExpansionFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

@@ -247,8 +247,7 @@ export function EcommerceFulfillmentHiringPage() {
               decoding="async"
             />
             <figcaption>
-              Facility-level hiring for the people who move inventory to
-              dispatch — not warehouse software claims.
+              Facility-level hiring for the people who move inventory to dispatch.
             </figcaption>
           </figure>
         </div>
@@ -281,19 +280,30 @@ export function EcommerceFulfillmentHiringPage() {
           E-commerce operations are often measured through orders, inventory and
           dispatch activity.
         </p>
-        <p>
-          But operational plans depend on having people available to perform the
-          work.
-        </p>
-        <p>
-          A new fulfillment centre may require an initial workforce. An existing
-          facility may need additional associates for a new shift. Another
-          warehouse may need to replace employees who have left.
-        </p>
-        <p>
-          These are different recruitment situations, even when the job titles
-          are similar.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">People first</span>
+            <p>
+              But operational plans depend on having people available to perform
+              the work.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Site situations</span>
+            <p>
+              A new fulfillment centre may require an initial workforce. An
+              existing facility may need additional associates for a new shift.
+              Another warehouse may need to replace employees who have left.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Distinct needs</span>
+            <p>
+              These are different recruitment situations, even when the job
+              titles are similar.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             A structured hiring requirement should account for the facility,
@@ -506,17 +516,19 @@ export function EcommerceFulfillmentHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Local Hiring for Businesses That Fulfill at Scale.</h2>
-        <p>
-          GigKaro focuses on gig and frontline workforce recruitment.
-        </p>
-        <p>
-          For fulfillment employers, that means aligning recruitment
-          requirements with the locations where warehouse work takes place.
-        </p>
-        <p>
-          The commercial proposition emphasizes successful joining rather than
-          conventional job advertising, subject to agreed terms.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on gig and frontline workforce recruitment.
+          </li>
+          <li>
+            For fulfillment employers, that means aligning recruitment
+            requirements with the locations where warehouse work takes place.
+          </li>
+          <li>
+            The commercial proposition emphasizes successful joining rather than
+            conventional job advertising, subject to agreed terms.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

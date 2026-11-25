@@ -4,6 +4,7 @@ import {
   driverRecruitmentDescription,
   driverRecruitmentPath,
   driverRecruitmentTitle,
+  driverRecruitmentFaqs,
 } from "@/data/driver-recruitment";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function driverRecruitmentGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: driverRecruitmentFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

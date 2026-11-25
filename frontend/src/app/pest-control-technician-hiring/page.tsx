@@ -4,6 +4,7 @@ import {
   pestControlTechnicianHiringDescription,
   pestControlTechnicianHiringPath,
   pestControlTechnicianHiringTitle,
+  pestControlTechnicianHiringFaqs,
 } from "@/data/pest-control-technician-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function pestControlTechnicianHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: pestControlTechnicianHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

@@ -4,6 +4,7 @@ import {
   atHomeSalonProfessionalHiringDescription,
   atHomeSalonProfessionalHiringPath,
   atHomeSalonProfessionalHiringTitle,
+  atHomeSalonProfessionalHiringFaqs,
 } from "@/data/at-home-salon-professional-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function atHomeSalonProfessionalHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: atHomeSalonProfessionalHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

@@ -290,13 +290,21 @@ export function CarpenterHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The skill matching challenge</p>
         <h2>Not Every Carpenter Performs the Same Work.</h2>
-        <p>Carpentry requirements can vary significantly.</p>
-        <p>
-          A furniture assembly business may need professionals familiar with
-          modular products. A maintenance service may require repair and
-          adjustment skills. An installation company may need experience with
-          fittings, fixtures and on-site assembly.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Skill variance</span>
+            <p>Carpentry requirements can vary significantly.</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Work context</span>
+            <p>
+              A furniture assembly business may need professionals familiar with
+              modular products. A maintenance service may require repair and
+              adjustment skills. An installation company may need experience
+              with fittings, fixtures and on-site assembly.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Employers should describe the actual tasks rather than assume that
@@ -371,8 +379,7 @@ export function CarpenterHiringPage() {
               brief
             </h3>
             <p>
-              Work category, experience and tools first — not a live carpenter
-              availability dashboard.
+              Work category, experience and tools first — then location and headcount.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -579,18 +586,20 @@ export function CarpenterHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Hyperlocal Recruitment for Skilled Trade Requirements.</h2>
-        <p>
-          GigKaro helps businesses frame carpentry recruitment around actual
-          service categories and operating areas.
-        </p>
-        <p>
-          The objective is to support local workforce sourcing for clearly
-          defined trade requirements.
-        </p>
-        <p>
-          GigKaro should not claim to certify craftsmanship, supply tools or
-          guarantee completed installation quality.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro helps businesses frame carpentry recruitment around actual
+            service categories and operating areas.
+          </li>
+          <li>
+            The objective is to support local workforce sourcing for clearly
+            defined trade requirements.
+          </li>
+          <li>
+            GigKaro should not claim to certify craftsmanship, supply tools or
+            guarantee completed installation quality.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

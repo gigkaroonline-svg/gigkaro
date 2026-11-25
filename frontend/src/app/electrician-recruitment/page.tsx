@@ -4,6 +4,7 @@ import {
   electricianRecruitmentDescription,
   electricianRecruitmentPath,
   electricianRecruitmentTitle,
+  electricianRecruitmentFaqs,
 } from "@/data/electrician-recruitment";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function electricianRecruitmentGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: electricianRecruitmentFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

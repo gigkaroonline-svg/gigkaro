@@ -241,8 +241,7 @@ export function PlumberHiringPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic residential plumbing context — not a live plumber
-                supply claim.
+                Residential plumbing service work across local neighbourhoods.
               </figcaption>
             </figure>
             <aside
@@ -266,8 +265,7 @@ export function PlumberHiringPage() {
                 </div>
               </dl>
               <p>
-                Structured employer brief only — no invented availability or
-                certification claims.
+                Define service type, experience and operating area for your hiring brief.
               </p>
               <a
                 className="button button-primary"
@@ -291,14 +289,22 @@ export function PlumberHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The service delivery challenge</p>
         <h2>A Plumbing Vacancy Is Not Just an Empty Position.</h2>
-        <p>Different plumbing services require different skills.</p>
-        <p>
-          A company handling routine household repairs may need professionals
-          familiar with common fixtures and fittings. A maintenance business may
-          require experience with larger plumbing systems. An installation-focused
-          company may need people familiar with particular materials, equipment
-          or building conditions.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Skill variance</span>
+            <p>Different plumbing services require different skills.</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Service context</span>
+            <p>
+              A company handling routine household repairs may need
+              professionals familiar with common fixtures and fittings. A
+              maintenance business may require experience with larger plumbing
+              systems. An installation-focused company may need people familiar
+              with particular materials, equipment or building conditions.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             These requirements should be defined before recruitment begins. A
@@ -357,8 +363,7 @@ export function PlumberHiringPage() {
               brief
             </h3>
             <p>
-              Service type and experience first — not a live plumber availability
-              map.
+              Service type and experience first — then location and headcount.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -550,19 +555,21 @@ export function PlumberHiringPage() {
         <h2>
           Local Recruitment for Service Businesses That Operate on the Ground.
         </h2>
-        <p>
-          GigKaro focuses on frontline and gig workforce requirements. For
-          plumbing businesses, this means recruitment discussions built around
-          the actual trade, operating location and hiring need.
-        </p>
-        <p>
-          The objective is to support suitable candidate sourcing through
-          relevant local channels.
-        </p>
-        <p>
-          GigKaro should not be presented as certifying plumbers, managing
-          customer services or guaranteeing professional availability.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro focuses on frontline and gig workforce requirements. For
+            plumbing businesses, this means recruitment discussions built around
+            the actual trade, operating location and hiring need.
+          </li>
+          <li>
+            The objective is to support suitable candidate sourcing through
+            relevant local channels.
+          </li>
+          <li>
+            GigKaro should not be presented as certifying plumbers, managing
+            customer services or guaranteeing professional availability.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

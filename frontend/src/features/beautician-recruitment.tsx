@@ -247,8 +247,7 @@ export function BeauticianRecruitmentPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic salon workforce context — not a consumer beauty
-                promotion.
+                Salon workforce — beauticians and assistants on the floor.
               </figcaption>
             </figure>
             <aside
@@ -258,8 +257,7 @@ export function BeauticianRecruitmentPage() {
               <p className="eyebrow">Skill-based brief</p>
               <strong>Specialization · experience · location</strong>
               <p>
-                Define beautician skills and operating area before submitting a
-                full hiring enquiry. No fabricated supply claims.
+                Define beautician skills and operating area before submitting a full hiring enquiry.
               </p>
               <a
                 className="button button-primary"
@@ -284,12 +282,23 @@ export function BeauticianRecruitmentPage() {
         <p className="eyebrow">The recruitment challenge</p>
         <h2>The Job Title Is the Beginning. The Skill Set Is What Matters.</h2>
         <p>The term &ldquo;beautician&rdquo; can cover different responsibilities.</p>
-        <p>Some roles focus on routine beauty services.</p>
-        <p>Others may require specialized practical skills.</p>
-        <p>
-          An at-home service business may also have different operational
-          expectations from a salon.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Routine services</span>
+            <p>Some roles focus on routine beauty services.</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Specialized skills</span>
+            <p>Others may require specialized practical skills.</p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Work model</span>
+            <p>
+              An at-home service business may also have different operational
+              expectations from a salon.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Employers should specify the services professionals will perform and
@@ -363,8 +372,7 @@ export function BeauticianRecruitmentPage() {
               <ClipboardList size={18} aria-hidden /> Skill-based hiring brief
             </h3>
             <p>
-              Specialization, experience and work model are prominent fields —
-              not a live candidate supply indicator.
+              Specialization, experience and work model are prominent fields for your brief.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -562,19 +570,21 @@ export function BeauticianRecruitmentPage() {
           Local Recruitment for Beauty Businesses That Depend on Professional
           Skills.
         </h2>
-        <p>
-          GigKaro helps employers describe beautician hiring needs through role
-          requirements and operating locations.
-        </p>
-        <p>
-          The objective is to support suitable local candidate sourcing
-          discussions.
-        </p>
-        <p>
-          GigKaro should not be presented as providing professional
-          certification, guaranteed skill assessment or beauty service
-          operations.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro helps employers describe beautician hiring needs through
+            role requirements and operating locations.
+          </li>
+          <li>
+            The objective is to support suitable local candidate sourcing
+            discussions.
+          </li>
+          <li>
+            GigKaro should not be presented as providing professional
+            certification, guaranteed skill assessment or beauty service
+            operations.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

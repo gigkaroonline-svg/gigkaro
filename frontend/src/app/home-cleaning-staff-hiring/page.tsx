@@ -4,6 +4,7 @@ import {
   homeCleaningStaffHiringDescription,
   homeCleaningStaffHiringPath,
   homeCleaningStaffHiringTitle,
+  homeCleaningStaffHiringFaqs,
 } from "@/data/home-cleaning-staff-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function homeCleaningStaffHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: homeCleaningStaffHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

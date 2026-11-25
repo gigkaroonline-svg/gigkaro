@@ -249,8 +249,7 @@ export function AcTechnicianHiringPage() {
                 decoding="async"
               />
               <figcaption>
-                Authentic AC service context — safety-appropriate workplace
-                imagery only.
+                AC installation and service technicians on residential and commercial sites.
               </figcaption>
             </figure>
             <aside
@@ -260,8 +259,7 @@ export function AcTechnicianHiringPage() {
               <p className="eyebrow">Technical eligibility</p>
               <strong>Equipment · experience · area</strong>
               <p>
-                Define service type and competence before submitting a full
-                hiring brief. No fabricated technician counts.
+                Define service type and competence before submitting a full hiring brief.
               </p>
               <a
                 className="button button-primary"
@@ -285,16 +283,24 @@ export function AcTechnicianHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">The recruitment challenge</p>
         <h2>An AC Technician Is Not a Generic Field Worker.</h2>
-        <p>
-          Air-conditioning systems involve electrical, mechanical and
-          refrigerant-related work. A technician&apos;s suitability depends on
-          the equipment, task and required competence.
-        </p>
-        <p>
-          A company recruiting for routine service support may have different
-          requirements from one hiring experienced diagnostic and repair
-          technicians.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Technical scope</span>
+            <p>
+              Air-conditioning systems involve electrical, mechanical and
+              refrigerant-related work. A technician&apos;s suitability depends
+              on the equipment, task and required competence.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Role depth</span>
+            <p>
+              A company recruiting for routine service support may have
+              different requirements from one hiring experienced diagnostic and
+              repair technicians.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             Employers should define the actual responsibilities rather than
@@ -372,8 +378,7 @@ export function AcTechnicianHiringPage() {
               brief
             </h3>
             <p>
-              Explicit equipment and experience fields for AC technician hiring
-              — not a live supply indicator.
+              Explicit equipment and experience fields for AC technician hiring.
             </p>
           </div>
           <div className="dss-brief-grid">
@@ -578,18 +583,21 @@ export function AcTechnicianHiringPage() {
       <section className="container section dph-block">
         <p className="eyebrow">Why GigKaro</p>
         <h2>Hyperlocal Recruitment for Skilled Field-Service Requirements.</h2>
-        <p>
-          GigKaro allows employers to describe AC technician recruitment in
-          terms of both technical eligibility and operating geography.
-        </p>
-        <p>
-          The objective is to support relevant candidate sourcing discussions
-          for clearly defined service roles.
-        </p>
-        <p>
-          GigKaro should not claim technical certification, skills testing or
-          guaranteed service quality unless supported by verified capabilities.
-        </p>
+        <ul className="dph-point-list">
+          <li>
+            GigKaro allows employers to describe AC technician recruitment in
+            terms of both technical eligibility and operating geography.
+          </li>
+          <li>
+            The objective is to support relevant candidate sourcing discussions
+            for clearly defined service roles.
+          </li>
+          <li>
+            GigKaro should not claim technical certification, skills testing or
+            guaranteed service quality unless supported by verified
+            capabilities.
+          </li>
+        </ul>
       </section>
 
       <section className="container section dph-block faq-section">

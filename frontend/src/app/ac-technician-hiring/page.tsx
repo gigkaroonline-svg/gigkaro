@@ -4,6 +4,7 @@ import {
   acTechnicianHiringDescription,
   acTechnicianHiringPath,
   acTechnicianHiringTitle,
+  acTechnicianHiringFaqs,
 } from "@/data/ac-technician-hiring";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function acTechnicianHiringGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: acTechnicianHiringFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

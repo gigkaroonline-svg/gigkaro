@@ -266,18 +266,31 @@ export function DeliveryPartnerHiringPage() {
           A business may have demand across multiple neighborhoods but different
           recruitment requirements in each location.
         </p>
-        <p>
-          One delivery hub may need additional riders. Another may be opening in
-          a new service area. A third may be replacing workers who have left.
-        </p>
-        <p>
-          A single national recruitment campaign does not necessarily address
-          these local differences.
-        </p>
-        <p>
-          Delivery recruitment requires attention to where workers are needed,
-          what the job involves and when the business expects them to join.
-        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">Local variance</span>
+            <p>
+              One delivery hub may need additional riders. Another may be opening
+              in a new service area. A third may be replacing workers who have
+              left.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">National limits</span>
+            <p>
+              A single national recruitment campaign does not necessarily address
+              these local differences.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Clear inputs</span>
+            <p>
+              Delivery recruitment requires attention to where workers are
+              needed, what the job involves and when the business expects them to
+              join.
+            </p>
+          </li>
+        </ul>
         <aside className="dph-callout">
           <p>
             GigKaro approaches delivery recruitment through location-specific
@@ -334,8 +347,7 @@ export function DeliveryPartnerHiringPage() {
           <div className="dph-location-builder">
             <h3>Location-based requirement builder</h3>
             <p>
-              Illustrative planner: City → Area/Pincode → Role → Headcount. This
-              does not display worker availability or coverage claims.
+              Planner: City → Area/Pincode → Role → Headcount for your delivery brief.
             </p>
             <div className="dph-builder-grid">
               <div className="form-field">

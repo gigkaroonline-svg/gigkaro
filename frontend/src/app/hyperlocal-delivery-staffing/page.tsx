@@ -4,6 +4,7 @@ import {
   hyperlocalDeliveryStaffingDescription,
   hyperlocalDeliveryStaffingPath,
   hyperlocalDeliveryStaffingTitle,
+  hyperlocalDeliveryStaffingFaqs,
 } from "@/data/hyperlocal-delivery-staffing";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function hyperlocalDeliveryStaffingGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: hyperlocalDeliveryStaffingFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };

@@ -241,34 +241,42 @@ export function QuickCommerceHiringPage() {
         </div>
       </section>
 
-      <section className="container section dph-block qch-split">
-        <div>
-          <p className="eyebrow">The operational reality</p>
-          <h2>Every New Dark Store Creates a New Hiring Requirement.</h2>
-        </div>
-        <div className="qch-copy-stack">
-          <p>
-            Opening a dark store involves more than securing a location and
-            stocking inventory.
-          </p>
-          <p>
-            The operation requires people to receive products, maintain
-            inventory, prepare orders and support delivery handoffs.
-          </p>
-          <p>
-            Different stores may need different staffing levels based on
-            operating hours, order patterns and available workforce.
-          </p>
-          <p>
-            Hiring must therefore be planned at the store or service-zone level.
-          </p>
-          <aside className="dph-callout">
+      <section className="container section dph-block">
+        <p className="eyebrow">The operational reality</p>
+        <h2>Every New Dark Store Creates a New Hiring Requirement.</h2>
+        <p>
+          Opening a dark store involves more than securing a location and
+          stocking inventory.
+        </p>
+        <ul className="dph-challenge-points">
+          <li>
+            <span className="dph-challenge-tag">People needed</span>
             <p>
-              GigKaro helps employers define these requirements more clearly
-              before recruitment begins.
+              The operation requires people to receive products, maintain
+              inventory, prepare orders and support delivery handoffs.
             </p>
-          </aside>
-        </div>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Store variance</span>
+            <p>
+              Different stores may need different staffing levels based on
+              operating hours, order patterns and available workforce.
+            </p>
+          </li>
+          <li>
+            <span className="dph-challenge-tag">Zone-level plan</span>
+            <p>
+              Hiring must therefore be planned at the store or service-zone
+              level.
+            </p>
+          </li>
+        </ul>
+        <aside className="dph-callout">
+          <p>
+            GigKaro helps employers define these requirements more clearly
+            before recruitment begins.
+          </p>
+        </aside>
       </section>
 
       <section
@@ -358,24 +366,24 @@ export function QuickCommerceHiringPage() {
         <div className="container section dph-block">
           <p className="eyebrow">Why GigKaro</p>
           <h2>A Local Workforce Approach for Distributed Commerce.</h2>
-          <div className="qch-why-copy">
-            <p>
+          <ul className="qch-why-copy">
+            <li>
               Quick commerce is operationally local, even when the brand is
               national.
-            </p>
-            <p>
+            </li>
+            <li>
               GigKaro’s pincode-level recruitment positioning aligns with that
               reality.
-            </p>
-            <p>
+            </li>
+            <li>
               Businesses can discuss hiring requirements across different stores
               and service areas without treating every location as identical.
-            </p>
-            <p>
+            </li>
+            <li>
               The objective is a clearer connection between operating
               requirements and relevant local candidate channels.
-            </p>
-          </div>
+            </li>
+          </ul>
         </div>
       </section>
 

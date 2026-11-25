@@ -4,6 +4,7 @@ import {
   salonStaffRecruitmentDescription,
   salonStaffRecruitmentPath,
   salonStaffRecruitmentTitle,
+  salonStaffRecruitmentFaqs,
 } from "@/data/salon-staff-recruitment";
 import { canonicalUrl, pageMetadata, siteOrigin } from "@/lib/metadata";
 
@@ -49,6 +50,18 @@ function salonStaffRecruitmentGraph() {
             item: url,
           },
         ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: salonStaffRecruitmentFaqs.map((item) => ({
+          "@type": "Question",
+          name: item.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: item.answer,
+          },
+        })),
       },
     ],
   };
