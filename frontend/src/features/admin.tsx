@@ -108,6 +108,18 @@ function daysAgoIso(days: number) {
   return isoDay(d);
 }
 
+type ApplicationAttribution = {
+  source?: string;
+  medium?: string;
+  campaign?: string;
+  referrer?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+};
+
 type AdminApplication = {
   id: string;
   name: string;
@@ -120,6 +132,7 @@ type AdminApplication = {
   status: string;
   createdAt: string;
   joining?: string;
+  attribution?: ApplicationAttribution | null;
   job?: Job | null;
   candidate?: {
     id: string;
@@ -140,6 +153,38 @@ type AdminApplication = {
     detail: string;
   }[];
 };
+
+function attributionLabel(attr?: ApplicationAttribution | null) {
+  if (!attr) return "";
+  const source = (attr.utmSource || attr.source || "").trim();
+  const medium = (attr.utmMedium || attr.medium || "").trim();
+  const campaign = (attr.utmCampaign || attr.campaign || "").trim();
+  if (!source && !medium && !campaign) return "";
+  if (source && medium && campaign) return `${source} / ${medium} · ${campaign}`;
+  if (source && medium) return `${source} / ${medium}`;
+  if (source) return source;
+  if (medium) return medium;
+  return campaign;
+}
+
+function attributionTitle(attr?: ApplicationAttribution | null) {
+  if (!attr) return "";
+  const parts = [
+    attr.utmSource || attr.source
+      ? `utm_source=${attr.utmSource || attr.source}`
+      : "",
+    attr.utmMedium || attr.medium
+      ? `utm_medium=${attr.utmMedium || attr.medium}`
+      : "",
+    attr.utmCampaign || attr.campaign
+      ? `utm_campaign=${attr.utmCampaign || attr.campaign}`
+      : "",
+    attr.utmContent ? `utm_content=${attr.utmContent}` : "",
+    attr.utmTerm ? `utm_term=${attr.utmTerm}` : "",
+    attr.referrer ? `referrer=${attr.referrer}` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
 
 type ManagerHistoryEntry = {
   managerId: string | null;
@@ -1794,6 +1839,14 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                         ? `${a.location} (${a.pincode})`
                         : a.pincode}
                     </div>
+                    {attributionLabel(a.attribution) && (
+                      <div
+                        className="muted application-source"
+                        title={attributionTitle(a.attribution)}
+                      >
+                        Source: {attributionLabel(a.attribution)}
+                      </div>
+                    )}
                   </td>
                   <td data-label="Mobile">{a.mobile || "—"}</td>
                   <td data-label="Job">
@@ -1962,6 +2015,16 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                     minute: "2-digit",
                   }),
                 ],
+                [
+                  "Source",
+                  attributionLabel(detail.attribution) || "Direct / unknown",
+                ],
+                [
+                  "Campaign",
+                  detail.attribution?.utmCampaign ||
+                    detail.attribution?.campaign ||
+                    "—",
+                ],
                 ["Job", detail.job?.title || "—"],
                 ["Company", detail.job?.company || "—"],
                 [
@@ -1973,7 +2036,9 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
               ].map(([label, value]) => (
                 <div key={label}>
                   <span>{label}</span>
-                  <strong>{value}</strong>
+                  <strong title={label === "Source" ? attributionTitle(detail.attribution) : undefined}>
+                    {value}
+                  </strong>
                 </div>
               ))}
               <div className="application-detail-partners">
