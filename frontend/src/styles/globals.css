@@ -1910,6 +1910,14 @@ textarea::placeholder {
   cursor: pointer;
   text-align: left;
 }
+.application-source {
+  margin-top: 2px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+}
 .candidate-name-button strong {
   color: var(--primary);
   text-decoration: underline;

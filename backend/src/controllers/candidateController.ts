@@ -10,6 +10,20 @@ import { serializeJob } from "../utils/jobs.js";
 import { sendApplicationWhatsApp } from "../utils/whatsapp.js";
 import { enqueueApplicationCheck } from "../services/partnerCheck.js";
 
+const attributionBody = z
+  .object({
+    source: z.string().trim().max(120).optional().default(""),
+    medium: z.string().trim().max(120).optional().default(""),
+    campaign: z.string().trim().max(160).optional().default(""),
+    referrer: z.string().trim().max(1000).optional().default(""),
+    utmSource: z.string().trim().max(120).optional().default(""),
+    utmMedium: z.string().trim().max(120).optional().default(""),
+    utmCampaign: z.string().trim().max(160).optional().default(""),
+    utmContent: z.string().trim().max(160).optional().default(""),
+    utmTerm: z.string().trim().max(160).optional().default(""),
+  })
+  .optional();
+
 const applicationBody = z.object({
   jobId: z.string().min(1),
   name: z.string().trim().min(2),
@@ -19,6 +33,7 @@ const applicationBody = z.object({
   licence: z.string().min(1),
   pan: z.string().min(1),
   joining: z.string().min(1),
+  attribution: attributionBody,
 });
 
 const profileBody = z.object({
@@ -134,6 +149,7 @@ export async function createApplication(
     }
 
     try {
+      const attr = parsed.data.attribution || {};
       const app = await Application.create({
         name: parsed.data.name,
         mobile: parsed.data.mobile,
@@ -145,6 +161,17 @@ export async function createApplication(
         ...(req.userId ? { userId: req.userId } : {}),
         jobId: job._id,
         status: "Applied",
+        attribution: {
+          source: attr.source || attr.utmSource || "",
+          medium: attr.medium || attr.utmMedium || "",
+          campaign: attr.campaign || attr.utmCampaign || "",
+          referrer: attr.referrer || "",
+          utmSource: attr.utmSource || "",
+          utmMedium: attr.utmMedium || "",
+          utmCampaign: attr.utmCampaign || "",
+          utmContent: attr.utmContent || "",
+          utmTerm: attr.utmTerm || "",
+        },
       });
 
       if (req.userId) {

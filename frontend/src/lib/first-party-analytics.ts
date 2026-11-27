@@ -85,6 +85,10 @@ function hostFromReferrer(referrer: string) {
   }
 }
 
+export function getAttribution(): Attribution {
+  return captureAttribution();
+}
+
 function captureAttribution(): Attribution {
   if (typeof window === "undefined") {
     return {

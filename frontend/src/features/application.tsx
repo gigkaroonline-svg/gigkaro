@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiError } from "@/lib/api";
-import { trackEvent } from "@/lib/first-party-analytics";
+import { getAttribution, trackEvent } from "@/lib/first-party-analytics";
 import { similarJobsPath } from "@/lib/hub-index";
 import type { Job } from "@/types";
 
@@ -132,7 +132,11 @@ export function ApplyButton({
       await api("/applications/public", {
         method: "POST",
         auth: false,
-        body: JSON.stringify({ ...values, jobId: job.id }),
+        body: JSON.stringify({
+          ...values,
+          jobId: job.id,
+          attribution: getAttribution(),
+        }),
       });
       markAppliedLocally(job.id);
       setApplied(true);

@@ -810,6 +810,17 @@ export async function listAdminApplications(
           status: a.status,
           createdAt: a.createdAt?.toISOString?.() ?? new Date().toISOString(),
           experience: a.joining,
+          attribution: {
+            source: a.attribution?.source || a.attribution?.utmSource || "",
+            medium: a.attribution?.medium || a.attribution?.utmMedium || "",
+            campaign: a.attribution?.campaign || a.attribution?.utmCampaign || "",
+            referrer: a.attribution?.referrer || "",
+            utmSource: a.attribution?.utmSource || "",
+            utmMedium: a.attribution?.utmMedium || "",
+            utmCampaign: a.attribution?.utmCampaign || "",
+            utmContent: a.attribution?.utmContent || "",
+            utmTerm: a.attribution?.utmTerm || "",
+          },
           assignedTo: assignedRecruiter(a.assignedTo),
           partnerCheck: a.partnerCheck?.status
             ? {

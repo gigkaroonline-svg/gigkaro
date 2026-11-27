@@ -41,6 +41,17 @@ const applicationSchema = new Schema(
       detail: { type: String, default: "" },
       checkedAt: { type: Date },
     },
+    attribution: {
+      source: { type: String, default: "" },
+      medium: { type: String, default: "" },
+      campaign: { type: String, default: "" },
+      referrer: { type: String, default: "" },
+      utmSource: { type: String, default: "" },
+      utmMedium: { type: String, default: "" },
+      utmCampaign: { type: String, default: "" },
+      utmContent: { type: String, default: "" },
+      utmTerm: { type: String, default: "" },
+    },
   },
   { timestamps: true },
 );
