@@ -14,19 +14,27 @@ class OtpRequestResult {
 
 /// OTP flow used by login / signup.
 ///
-/// Calls backend `POST /auth/request-otp` + `POST /auth/verify-otp`
-/// (SMS delivered via Gupshup on the server).
+/// Calls backend `POST /auth/check-mobile`, `POST /auth/request-otp`,
+/// and `POST /auth/verify-otp` (SMS delivered via Gupshup on the server).
 class OtpService {
   OtpService(this._api);
 
   final GigKaroApi _api;
 
+  /// Server lookup: account exists + whether OTP login is allowed.
+  Future<({bool exists, bool canOtpLogin})> checkMobile({
+    required String mobile,
+  }) {
+    return _api.checkMobile(mobile: mobile);
+  }
+
   Future<OtpRequestResult> requestOtp({
     required String mobile,
     String role = 'candidate',
+    String intent = 'signup',
   }) async {
     try {
-      await _api.requestOtp(mobile: mobile, role: role);
+      await _api.requestOtp(mobile: mobile, role: role, intent: intent);
       return const OtpRequestResult(
         delivered: true,
         message: 'OTP sent. Enter the 6-digit code to continue.',

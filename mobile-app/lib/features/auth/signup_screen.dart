@@ -266,7 +266,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       try {
         final result = await ref
             .read(otpServiceProvider)
-            .requestOtp(mobile: phone);
+            .requestOtp(mobile: phone, intent: 'signup');
         if (!mounted) return;
         if (!result.delivered) {
           setState(() => _loading = false);
@@ -410,7 +410,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     try {
       final result = await ref
           .read(otpServiceProvider)
-          .requestOtp(mobile: phone);
+          .requestOtp(mobile: phone, intent: 'signup');
       if (!mounted) return;
       setState(() => _loading = false);
       if (!result.delivered) {

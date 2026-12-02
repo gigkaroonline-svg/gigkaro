@@ -102,18 +102,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
-      // Login is only for the remembered device number; anything else → signup.
-      final remembered = _rememberedMobile?.trim() ?? '';
-      if (remembered.isEmpty || remembered != phone) {
-        _goToSignup(phone);
-        return;
-      }
-
       setState(() => _loading = true);
       try {
-        final result = await ref
-            .read(otpServiceProvider)
-            .requestOtp(mobile: phone);
+        final otpService = ref.read(otpServiceProvider);
+        final check = await otpService.checkMobile(mobile: phone);
+        if (!mounted) return;
+
+        if (!check.exists) {
+          setState(() => _loading = false);
+          _goToSignup(phone);
+          return;
+        }
+        if (!check.canOtpLogin) {
+          setState(() => _loading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              duration: Duration(seconds: 3),
+              content: Text(
+                'This account signs in with email and password.',
+              ),
+            ),
+          );
+          return;
+        }
+
+        final result = await otpService.requestOtp(
+          mobile: phone,
+          intent: 'login',
+        );
         if (!mounted) return;
         if (!result.delivered) {
           setState(() => _loading = false);
@@ -224,7 +240,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final result = await ref
           .read(otpServiceProvider)
-          .requestOtp(mobile: phone);
+          .requestOtp(mobile: phone, intent: 'login');
       if (!mounted) return;
       setState(() => _loading = false);
       if (!result.delivered) {

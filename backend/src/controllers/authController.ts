@@ -23,10 +23,44 @@ const requestOtpSchema = z
       .optional(),
     email: z.string().email().optional(),
     role: roleSchema.default("candidate"),
+    /** login = existing users only; signup/default may create the account. */
+    intent: z.enum(["login", "signup"]).default("signup"),
   })
   .refine((v) => !!v.mobile || !!v.email, {
     message: "Provide a mobile number or email.",
   });
+
+const checkMobileSchema = z.object({
+  mobile: z.string().regex(/^[6-9]\d{9}$/),
+});
+
+/** Lookup whether a mobile already has an account (no OTP, no create). */
+export async function checkMobile(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const parsed = checkMobileSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message });
+      return;
+    }
+    const { mobile } = parsed.data;
+    const user = await User.findOne({ mobile }).select("role");
+    if (!user) {
+      res.json({ exists: false, canOtpLogin: false });
+      return;
+    }
+    if (isStaffRole(user.role)) {
+      res.json({ exists: true, canOtpLogin: false });
+      return;
+    }
+    res.json({ exists: true, canOtpLogin: true });
+  } catch (err) {
+    next(err);
+  }
+}
 
 const verifyOtpSchema = z
   .object({
@@ -100,7 +134,7 @@ export async function requestOtp(
       res.status(400).json({ error: parsed.error.issues[0]?.message });
       return;
     }
-    const { mobile, email, role: requestedRole } = parsed.data;
+    const { mobile, email, role: requestedRole, intent } = parsed.data;
     if (!mobile) {
       res.status(400).json({
         error: "A mobile number is required to receive OTP via SMS.",
@@ -129,6 +163,12 @@ export async function requestOtp(
       return;
     }
     if (!user) {
+      if (intent === "login") {
+        res.status(404).json({
+          error: "No account found for this number. Sign up first.",
+        });
+        return;
+      }
       user = await User.create({
         ...query,
         role,

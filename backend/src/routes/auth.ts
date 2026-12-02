@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  checkMobile,
   requestOtp,
   verifyOtp,
   loginWithPassword,
@@ -9,6 +10,7 @@ import { requireAuth } from "../middleware/auth.js";
 
 export const authRouter = Router();
 
+authRouter.post("/check-mobile", checkMobile);
 authRouter.post("/request-otp", requestOtp);
 authRouter.post("/verify-otp", verifyOtp);
 authRouter.post("/login", loginWithPassword);

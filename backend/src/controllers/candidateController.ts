@@ -185,11 +185,28 @@ export async function createApplication(
     }
 
     try {
+      // Authenticated apply: keep name / mobile / pincode from the user profile.
+      // Only bike / licence / pan / joining may change from the apply form.
+      let name = parsed.data.name;
+      let mobile = parsed.data.mobile;
+      let pincode = parsed.data.pincode;
+      if (req.userId) {
+        const user = await User.findById(req.userId);
+        if (user) {
+          const profileName = user.profile?.name?.trim() || "";
+          const profileMobile = user.profile?.mobile?.trim() || "";
+          const profilePincode = user.profile?.pincode?.trim() || "";
+          name = user.name?.trim() || profileName || name;
+          mobile = user.mobile?.trim() || profileMobile || mobile;
+          pincode = profilePincode || pincode;
+        }
+      }
+
       const attr = parsed.data.attribution || {};
       const app = await Application.create({
-        name: parsed.data.name,
-        mobile: parsed.data.mobile,
-        pincode: parsed.data.pincode,
+        name,
+        mobile,
+        pincode,
         bike: parsed.data.bike,
         licence: parsed.data.licence,
         pan: parsed.data.pan,
@@ -213,15 +230,10 @@ export async function createApplication(
       if (req.userId) {
         await User.findByIdAndUpdate(req.userId, {
           $set: {
-            name: parsed.data.name,
-            "profile.name": parsed.data.name,
-            "profile.mobile": parsed.data.mobile,
-            "profile.pincode": parsed.data.pincode,
             "profile.bike": parsed.data.bike,
             "profile.licence": parsed.data.licence,
             "profile.pan": parsed.data.pan,
             "profile.joining": parsed.data.joining,
-            mobile: parsed.data.mobile,
           },
         });
       }
@@ -229,8 +241,8 @@ export async function createApplication(
       void sendApplicationWhatsApp({
         jobTitle: job.title,
         locality: job.locality || job.city,
-        candidateName: parsed.data.name,
-        candidateMobile: parsed.data.mobile,
+        candidateName: name,
+        candidateMobile: mobile,
       });
       void enqueueApplicationCheck(app, job).catch((err) => {
         console.error(
