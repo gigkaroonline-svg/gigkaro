@@ -19,7 +19,11 @@ export type Profile = {
   shift: string;
   vehicle: string;
   licence: string;
+  bike: string;
+  pan: string;
+  joining: string;
   dob: string;
+  gender: string;
 };
 export type DemoState = {
   saved: string[];
@@ -46,7 +50,11 @@ const initial: DemoState = {
     shift: "Flexible",
     vehicle: "No vehicle required",
     licence: "No",
+    bike: "",
+    pan: "",
+    joining: "",
     dob: "",
+    gender: "",
   },
   statuses: {},
   notices: false,

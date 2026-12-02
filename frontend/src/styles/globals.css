@@ -304,12 +304,17 @@ textarea::placeholder {
 }
 .logo {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   font-size: 31px;
   font-weight: 750;
   letter-spacing: -1.7px;
   color: var(--primary);
   line-height: 1;
+}
+.logo img {
+  display: block;
+  height: 1.15em;
+  width: auto;
 }
 .desktop-nav {
   display: flex;
