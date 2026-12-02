@@ -14,6 +14,7 @@ import { uploadCompanyLogo } from "../utils/gcs.js";
 import { locationCatalog } from "../data/taxonomy.js";
 import { getIndiaPincode } from "../utils/indiaPincodes.js";
 import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
+import { notifyNearbyCandidates } from "../services/nearbyJobAlerts.js";
 import type { AuthRequest } from "../middleware/auth.js";
 
 function partnerLeadDetail(lead: {
@@ -349,6 +350,15 @@ export async function createAdminJob(
       );
     });
 
+    if (data.status === "Active") {
+      void notifyNearbyCandidates(job).catch((err) => {
+        console.error(
+          "[nearby-alerts] createAdminJob",
+          err instanceof Error ? err.message : err,
+        );
+      });
+    }
+
     res.status(201).json({ job: serializeJob(job) });
   } catch (err) {
     next(err);
@@ -480,6 +490,16 @@ export async function patchAdminJob(
         },
       );
     });
+
+    if (parsed.data.status === "Active") {
+      void notifyNearbyCandidates(job).catch((err) => {
+        console.error(
+          "[nearby-alerts] patchAdminJob",
+          err instanceof Error ? err.message : err,
+        );
+      });
+    }
+
     res.json({ job: serializeJob(job) });
   } catch (err) {
     next(err);

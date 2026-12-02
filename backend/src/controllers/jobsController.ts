@@ -13,6 +13,7 @@ import {
   normalizePlaceQuery,
 } from "../utils/indiaPincodes.js";
 import { maybeRefreshPostedDates } from "../utils/refreshPostedAt.js";
+import { toIsoDate, resolvePostedAt } from "../utils/postedAt.js";
 import { categoryGroupId } from "../data/taxonomy.js";
 
 type LocationRef = {
@@ -83,9 +84,18 @@ export async function listJobs(
 ) {
   try {
     maybeRefreshPostedDates();
+    const categoryRaw = String(req.query.category || "");
+    const categories = [
+      ...new Set(
+        categoryRaw
+          .split(",")
+          .map((value) => categoryGroupId(value.trim().toLowerCase()))
+          .filter(Boolean),
+      ),
+    ];
     const f = {
       location: String(req.query.location || ""),
-      category: String(req.query.category || ""),
+      categories,
       company: String(req.query.company || ""),
       radius: String(req.query.radius || ""),
       salary: String(req.query.salary || ""),
@@ -94,6 +104,8 @@ export async function listJobs(
       shift: String(req.query.shift || ""),
       immediate:
         req.query.immediate === "true" || req.query.immediate === "1",
+      postedToday:
+        req.query.postedToday === "true" || req.query.postedToday === "1",
       sort: String(req.query.sort || "recommended"),
     };
 
@@ -148,11 +160,10 @@ export async function listJobs(
           )
             return false;
         }
-        if (
-          f.category &&
-          categoryGroupId(j.category) !== categoryGroupId(f.category)
-        )
-          return false;
+        if (f.categories.length > 0) {
+          const jobCategory = categoryGroupId(String(j.category || ""));
+          if (!f.categories.includes(jobCategory)) return false;
+        }
         if (f.company) {
           const companyKey = f.company.trim().toLowerCase();
           const jobCompanyId = (j.companyId || "").toLowerCase();
@@ -165,6 +176,13 @@ export async function listJobs(
           const [min, max] = f.salary.split("-").map(Number);
           if (j.salaryMax < min || (max && j.salaryMin > max)) return false;
         }
+        if (f.postedToday) {
+          const postedIso = resolvePostedAt(
+            String(j._id || j.slug || j.title || ""),
+            j.postedAt,
+          ).iso;
+          if (postedIso !== toIsoDate(new Date())) return false;
+        }
         return (
           (!f.type || j.employmentType === f.type) &&
           (!f.vehicle || j.vehicle === f.vehicle) &&
@@ -175,14 +193,43 @@ export async function listJobs(
 
     if (f.sort === "salary") {
       results = results.sort((a, b) => b.job.salaryMax - a.job.salaryMax);
+    } else if (f.sort === "newest") {
+      results = results.sort((a, b) => {
+        const aPosted = new Date(a.job.postedAt || 0).getTime();
+        const bPosted = new Date(b.job.postedAt || 0).getTime();
+        return bPosted - aPosted;
+      });
     } else if (f.sort === "distance" && origin) {
       results = results.sort((a, b) => a.distanceKm - b.distanceKm);
+    } else {
+      // recommended / default — nearer first, then fresher.
+      results = results.sort((a, b) => {
+        const byDistance = a.distanceKm - b.distanceKm;
+        if (byDistance !== 0) return byDistance;
+        const aPosted = new Date(a.job.postedAt || 0).getTime();
+        const bPosted = new Date(b.job.postedAt || 0).getTime();
+        return bPosted - aPosted;
+      });
     }
 
-    const logos = await logosFor(results.map(({ job }) => job.companyId));
+    const total = results.length;
+    const hasPaging =
+      req.query.page !== undefined || req.query.limit !== undefined;
+    const limit = hasPaging
+      ? Math.min(100, Math.max(1, Number(req.query.limit) || 10))
+      : total || 1;
+    const pages = Math.max(1, Math.ceil(total / limit) || 1);
+    const page = hasPaging
+      ? Math.min(pages, Math.max(1, Number(req.query.page) || 1))
+      : 1;
+    const pageRows = hasPaging
+      ? results.slice((page - 1) * limit, page * limit)
+      : results;
+
+    const logos = await logosFor(pageRows.map(({ job }) => job.companyId));
 
     res.json({
-      jobs: results.map(({ job, distanceKm: d, distanceFromSearch }) => {
+      jobs: pageRows.map(({ job, distanceKm: d, distanceFromSearch }) => {
         const logo = logos.get(job.companyId) || "";
         // Nationwide roles surface under the searched pin, not the seed locality.
         if (job.showEverywhere && origin) {
@@ -213,6 +260,10 @@ export async function listJobs(
           logo,
         });
       }),
+      page,
+      limit: hasPaging ? limit : total,
+      total,
+      pages: hasPaging ? pages : 1,
     });
   } catch (err) {
     next(err);
