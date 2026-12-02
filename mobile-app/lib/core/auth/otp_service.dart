@@ -22,10 +22,20 @@ class OtpService {
   final GigKaroApi _api;
 
   /// Server lookup: account exists + whether OTP login is allowed.
+  ///
+  /// If the API doesn't expose `/auth/check-mobile` yet (HTTP 404), treat as
+  /// "unknown — try OTP" so login still works against older QA/prod deploys.
   Future<({bool exists, bool canOtpLogin})> checkMobile({
     required String mobile,
-  }) {
-    return _api.checkMobile(mobile: mobile);
+  }) async {
+    try {
+      return await _api.checkMobile(mobile: mobile);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        return (exists: true, canOtpLogin: true);
+      }
+      rethrow;
+    }
   }
 
   Future<OtpRequestResult> requestOtp({

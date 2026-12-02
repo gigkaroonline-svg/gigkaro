@@ -155,6 +155,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       } on ApiException catch (e) {
         if (!mounted) return;
         setState(() => _loading = false);
+        if (e.statusCode == 404 &&
+            e.message.toLowerCase().contains('sign up')) {
+          _goToSignup(phone);
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 2),
@@ -263,6 +268,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
+      if (e.statusCode == 404 &&
+          e.message.toLowerCase().contains('sign up')) {
+        _goToSignup(phone);
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 2),
