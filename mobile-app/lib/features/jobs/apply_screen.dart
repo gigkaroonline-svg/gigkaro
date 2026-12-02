@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +27,12 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
   /// 0 = review saved profile, 1 = basic details, 2 = work prefs, 3 = success.
   int _step = 1;
   bool _submitting = false;
+  /// True when user opened step 2 from "Edit details" on the saved-profile review.
+  bool _editingFromSaved = false;
+  String? _editSnapshotBike;
+  String? _editSnapshotLicence;
+  String? _editSnapshotPan;
+  String? _editSnapshotJoining;
 
   String? _nameError;
   String? _mobileError;
@@ -68,16 +73,21 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
     _joining =
         applicant.joining.trim().isNotEmpty == true ? applicant.joining : null;
 
-    final complete = auth.hasCompleteApplyProfile &&
-        _nameController.text.trim().length >= 2 &&
+    final basicsOk = _nameController.text.trim().length >= 2 &&
         RegExp(r'^[6-9]\d{9}$').hasMatch(_mobileController.text.trim()) &&
-        RegExp(r'^[1-9]\d{5}$').hasMatch(_pincodeController.text.trim()) &&
-        _bike != null &&
-        _licence != null &&
-        _pan != null &&
-        _joining != null;
+        RegExp(r'^[1-9]\d{5}$').hasMatch(_pincodeController.text.trim());
+    final prefsOk =
+        _bike != null && _licence != null && _pan != null && _joining != null;
+    final complete = auth.hasCompleteApplyProfile && basicsOk && prefsOk;
 
-    _step = complete ? 0 : 1;
+    // Name / mobile / pincode are locked from profile — skip step 1 when present.
+    if (complete) {
+      _step = 0;
+    } else if (basicsOk) {
+      _step = 2;
+    } else {
+      _step = 1;
+    }
   }
 
   String? _choiceOrNull(String? value) {
@@ -107,6 +117,54 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
         );
   }
 
+  void _startEditDetails() {
+    setState(() {
+      _editingFromSaved = true;
+      _editSnapshotBike = _bike;
+      _editSnapshotLicence = _licence;
+      _editSnapshotPan = _pan;
+      _editSnapshotJoining = _joining;
+      _prefsError = null;
+      _step = 2;
+    });
+  }
+
+  void _cancelEditDetails() {
+    setState(() {
+      _bike = _editSnapshotBike;
+      _licence = _editSnapshotLicence;
+      _pan = _editSnapshotPan;
+      _joining = _editSnapshotJoining;
+      _prefsError = null;
+      _editingFromSaved = false;
+      _step = 0;
+    });
+  }
+
+  /// Saves bike / licence / PAN / joining to profile + DB, then returns to review.
+  Future<void> _saveEditedDetails() async {
+    if (_submitting || !_validateStep2()) return;
+
+    setState(() => _submitting = true);
+    try {
+      await _persistApplicantDetails();
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _editingFromSaved = false;
+        _step = 0;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      showAppError(
+        context,
+        e,
+        message: 'Couldn’t save your details. Please try again.',
+      );
+    }
+  }
+
   bool _validateStep1() {
     final name = _nameController.text.trim();
     final mobile = _mobileController.text.trim();
@@ -117,13 +175,13 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
     String? pincodeError;
 
     if (name.length < 2) {
-      nameError = 'Enter your full name.';
+      nameError = 'Complete your profile to set your name.';
     }
     if (!RegExp(r'^[6-9]\d{9}$').hasMatch(mobile)) {
-      mobileError = 'Enter a valid 10-digit Indian mobile number.';
+      mobileError = 'Complete your profile to set your mobile number.';
     }
     if (!RegExp(r'^[1-9]\d{5}$').hasMatch(pincode)) {
-      pincodeError = 'Enter a valid 6-digit pincode.';
+      pincodeError = 'Complete your profile to set your pincode.';
     }
 
     setState(() {
@@ -226,7 +284,7 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
                     pan: _pan ?? '',
                     joining: _joining ?? '',
                     submitting: _submitting,
-                    onEdit: () => setState(() => _step = 1),
+                    onEdit: _startEditDetails,
                     onSubmit: () => _submit(fromSavedProfile: true),
                   )
                 : ListView(
@@ -236,7 +294,9 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
                   Text(
                     _step == 1
                         ? 'Your next opportunity starts here.'
-                        : 'A little about your work preferences.',
+                        : _editingFromSaved
+                            ? 'Update bike, licence, PAN & joining.'
+                            : 'A little about your work preferences.',
                     style: textTheme.headlineSmall?.copyWith(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
@@ -253,106 +313,58 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
                       color: AppColors.mutedForeground,
                     ),
                   ),
-                  const SizedBox(height: 22),
-                  _StepProgress(step: _step),
-                  const SizedBox(height: 10),
-                  Text(
-                    _step == 1
-                        ? 'Step 1 of 2 · BASIC DETAILS'
-                        : 'Step 2 of 2 · WORK PREFERENCES',
-                    style: textTheme.labelSmall?.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                      color: AppColors.primary,
+                  if (!_editingFromSaved) ...[
+                    const SizedBox(height: 22),
+                    _StepProgress(step: _step),
+                    const SizedBox(height: 10),
+                    Text(
+                      _step == 1
+                          ? 'Step 1 of 2 · BASIC DETAILS'
+                          : 'Step 2 of 2 · WORK PREFERENCES',
+                      style: textTheme.labelSmall?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: AppColors.primary,
+                      ),
                     ),
-                  ),
+                  ] else ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Name, mobile and pincode stay locked from your profile.',
+                      style: textTheme.labelSmall?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.2,
+                        color: AppColors.mutedForeground,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   if (_step == 1) ...[
-                    _LabeledField(
+                    // Name / mobile / pincode are locked — set at signup / profile.
+                    _LockedDetailRow(
                       label: 'Your name',
+                      value: _nameController.text.trim().isEmpty
+                          ? '—'
+                          : _nameController.text.trim(),
                       error: _nameError,
-                      child: TextField(
-                        controller: _nameController,
-                        textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.next,
-                        decoration: _inputDecoration(
-                          'Enter your full name',
-                          textTheme,
-                        ),
-                        onChanged: (_) {
-                          if (_nameError != null) {
-                            setState(() => _nameError = null);
-                          }
-                        },
-                      ),
                     ),
                     const SizedBox(height: 16),
-                    _LabeledField(
+                    _LockedDetailRow(
                       label: 'Mobile number',
+                      value: _mobileController.text.trim().isEmpty
+                          ? '—'
+                          : '+91 ${_mobileController.text.trim()}',
                       error: _mobileError,
-                      child: Row(
-                        children: [
-                          Text(
-                            '+91',
-                            style: textTheme.titleSmall?.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 22,
-                            margin:
-                                const EdgeInsets.symmetric(horizontal: 12),
-                            color: const Color(0xFFE4E9F1),
-                          ),
-                          Expanded(
-                            child: TextField(
-                              controller: _mobileController,
-                              keyboardType: TextInputType.number,
-                              textInputAction: TextInputAction.next,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(10),
-                              ],
-                              decoration: _inputDecoration(
-                                '10-digit mobile number',
-                                textTheme,
-                              ),
-                              onChanged: (_) {
-                                if (_mobileError != null) {
-                                  setState(() => _mobileError = null);
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                     const SizedBox(height: 16),
-                    _LabeledField(
+                    _LockedDetailRow(
                       label: 'Your pincode',
+                      value: _pincodeController.text.trim().isEmpty
+                          ? '—'
+                          : _pincodeController.text.trim(),
                       error: _pincodeError,
-                      child: TextField(
-                        controller: _pincodeController,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.done,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
-                        ],
-                        decoration: _inputDecoration(
-                          '6-digit pincode',
-                          textTheme,
-                        ),
-                        onChanged: (_) {
-                          if (_pincodeError != null) {
-                            setState(() => _pincodeError = null);
-                          }
-                        },
-                        onSubmitted: (_) => _goNext(),
-                      ),
                     ),
                     const SizedBox(height: 28),
                     FilledButton(
@@ -420,7 +432,13 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
                           child: OutlinedButton(
                             onPressed: _submitting
                                 ? null
-                                : () => setState(() => _step = 1),
+                                : () {
+                                    if (_editingFromSaved) {
+                                      _cancelEditDetails();
+                                    } else {
+                                      setState(() => _step = 1);
+                                    }
+                                  },
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size.fromHeight(46),
                               foregroundColor: AppColors.foreground,
@@ -438,7 +456,15 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
                         Expanded(
                           flex: 2,
                           child: FilledButton(
-                            onPressed: _submitting ? null : _submit,
+                            onPressed: _submitting
+                                ? null
+                                : () {
+                                    if (_editingFromSaved) {
+                                      _saveEditedDetails();
+                                    } else {
+                                      _submit();
+                                    }
+                                  },
                             child: _submitting
                                 ? const SizedBox(
                                     width: 22,
@@ -448,7 +474,11 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Text('Submit application'),
+                                : Text(
+                                    _editingFromSaved
+                                        ? 'Save details'
+                                        : 'Submit application',
+                                  ),
                           ),
                         ),
                       ],
@@ -460,19 +490,6 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
     );
   }
 
-  InputDecoration _inputDecoration(String hint, TextTheme textTheme) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: textTheme.bodyMedium?.copyWith(
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-        color: const Color(0xFF9AA6B5),
-      ),
-      border: InputBorder.none,
-      isDense: true,
-      contentPadding: const EdgeInsets.symmetric(vertical: 14),
-    );
-  }
 }
 
 class _StepProgress extends StatefulWidget {
@@ -515,22 +532,17 @@ class _StepProgressState extends State<_StepProgress> {
 }
 
 
-class _LabeledField extends StatefulWidget {
-  const _LabeledField({
+class _LockedDetailRow extends StatelessWidget {
+  const _LockedDetailRow({
     required this.label,
-    required this.child,
+    required this.value,
     this.error,
   });
 
   final String label;
-  final Widget child;
+  final String value;
   final String? error;
 
-  
-  @override
-  State<_LabeledField> createState() => _LabeledFieldState();
-}
-class _LabeledFieldState extends State<_LabeledField> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -539,7 +551,7 @@ class _LabeledFieldState extends State<_LabeledField> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          widget.label,
+          label,
           style: textTheme.labelMedium?.copyWith(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -548,29 +560,41 @@ class _LabeledFieldState extends State<_LabeledField> {
         ),
         const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: const Color(0xFFF7F9FC),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: widget.error != null
+              color: error != null
                   ? const Color(0xFFE8A0A3)
                   : AppColors.fieldBorder,
             ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x08254C7B),
-                blurRadius: 10,
-                offset: Offset(0, 3),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  value,
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.foreground,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.lock_outline_rounded,
+                size: 18,
+                color: AppColors.chevron,
               ),
             ],
           ),
-          child: widget.child,
         ),
-        if (widget.error != null) ...[
+        if (error != null) ...[
           const SizedBox(height: 6),
           Text(
-            widget.error!,
+            error!,
             style: textTheme.bodySmall?.copyWith(
               fontSize: 12,
               color: AppColors.roseFg,
@@ -579,7 +603,6 @@ class _LabeledFieldState extends State<_LabeledField> {
         ],
       ],
     );
-  
   }
 }
 
