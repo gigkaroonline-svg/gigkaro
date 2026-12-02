@@ -137,14 +137,35 @@ class GigKaroApi {
         return Map<String, dynamic>.from(user);
       });
 
+  /// Whether [mobile] already has an account that can OTP-login.
+  Future<({bool exists, bool canOtpLogin})> checkMobile({
+    required String mobile,
+  }) =>
+      _guard(() async {
+        final response = await _dio.post<dynamic>(
+          '/auth/check-mobile',
+          data: {'mobile': mobile.trim()},
+        );
+        final map = _map(response.data);
+        return (
+          exists: map['exists'] == true,
+          canOtpLogin: map['canOtpLogin'] == true,
+        );
+      });
+
   Future<void> requestOtp({
     required String mobile,
     String role = 'candidate',
+    String intent = 'signup',
   }) =>
       _guard(() async {
         await _dio.post<dynamic>(
           '/auth/request-otp',
-          data: {'mobile': mobile.trim(), 'role': role},
+          data: {
+            'mobile': mobile.trim(),
+            'role': role,
+            'intent': intent,
+          },
         );
       });
 
