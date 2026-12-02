@@ -30,7 +30,12 @@ export type AuthUser = {
     shift: string;
     vehicle: string;
     licence: string;
+    bike: string;
+    pan: string;
+    joining: string;
     dob: string;
+    gender: string;
+    nearbyAlerts?: boolean;
   };
 };
 

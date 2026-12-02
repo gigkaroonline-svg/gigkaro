@@ -2,6 +2,7 @@ import type { Response, NextFunction } from "express";
 import { z } from "zod";
 import { Application } from "../models/Application.js";
 import { Job } from "../models/Job.js";
+import { JobNotification } from "../models/JobNotification.js";
 import { SavedJob } from "../models/SavedJob.js";
 import { User } from "../models/User.js";
 import type { AuthRequest } from "../middleware/auth.js";
@@ -48,8 +49,43 @@ const profileBody = z.object({
   shift: z.string().optional(),
   vehicle: z.string().optional(),
   licence: z.string().optional(),
+  bike: z.string().optional(),
+  pan: z.string().optional(),
+  joining: z.string().optional(),
   dob: z.string().optional(),
+  gender: z.string().optional(),
+  nearbyAlerts: z.boolean().optional(),
 });
+
+function serializeNotification(doc: {
+  _id: { toString(): string };
+  jobId: unknown;
+  jobSlug: string;
+  title: string;
+  company: string;
+  locality?: string;
+  city?: string;
+  pincode?: string;
+  distanceKm?: number;
+  type?: string;
+  read?: boolean;
+  createdAt?: Date;
+}) {
+  return {
+    id: doc._id.toString(),
+    jobId: String(doc.jobId),
+    jobSlug: doc.jobSlug,
+    title: doc.title,
+    company: doc.company,
+    locality: doc.locality || "",
+    city: doc.city || "",
+    pincode: doc.pincode || "",
+    distanceKm: doc.distanceKm ?? 0,
+    type: doc.type || "nearby_job",
+    read: Boolean(doc.read),
+    createdAt: doc.createdAt?.toISOString?.() ?? new Date().toISOString(),
+  };
+}
 
 function serializeApplication(
   app: {
@@ -181,6 +217,10 @@ export async function createApplication(
             "profile.name": parsed.data.name,
             "profile.mobile": parsed.data.mobile,
             "profile.pincode": parsed.data.pincode,
+            "profile.bike": parsed.data.bike,
+            "profile.licence": parsed.data.licence,
+            "profile.pan": parsed.data.pan,
+            "profile.joining": parsed.data.joining,
             mobile: parsed.data.mobile,
           },
         });
@@ -386,15 +426,85 @@ export async function updateProfile(
       "shift",
       "vehicle",
       "licence",
+      "bike",
+      "pan",
+      "joining",
       "dob",
+      "gender",
     ] as const;
     for (const key of profileKeys) {
       if (data[key] !== undefined) {
-        (user.profile as Record<string, string>)[key] = data[key] as string;
+        (user.profile as unknown as Record<string, string>)[key] =
+          data[key] as string;
       }
+    }
+    if (data.nearbyAlerts !== undefined) {
+      user.profile.nearbyAlerts = data.nearbyAlerts;
     }
     await user.save();
     res.json({ user: serializeUser(user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listNotifications(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const limit = Math.min(
+      50,
+      Math.max(1, Number(req.query.limit || 30) || 30),
+    );
+    const [rows, unread] = await Promise.all([
+      JobNotification.find({ userId: req.userId })
+        .sort({ createdAt: -1 })
+        .limit(limit),
+      JobNotification.countDocuments({ userId: req.userId, read: false }),
+    ]);
+    res.json({
+      notifications: rows.map(serializeNotification),
+      unread,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function markNotificationRead(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const note = await JobNotification.findOneAndUpdate(
+      { _id: req.params.id, userId: req.userId },
+      { read: true },
+      { new: true },
+    );
+    if (!note) {
+      res.status(404).json({ error: "Notification not found." });
+      return;
+    }
+    res.json({ notification: serializeNotification(note) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function markAllNotificationsRead(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    await JobNotification.updateMany(
+      { userId: req.userId, read: false },
+      { read: true },
+    );
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

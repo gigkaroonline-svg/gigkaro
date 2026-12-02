@@ -107,10 +107,10 @@ export function ApplyButton({
       name: user.profile?.name || user.name || "",
       mobile: user.profile?.mobile || user.mobile || "",
       pincode: user.profile?.pincode || job.pincode || "560034",
-      bike: "",
-      licence: "",
-      pan: "",
-      joining: "",
+      bike: user.profile?.bike || "",
+      licence: user.profile?.licence || "",
+      pan: user.profile?.pan || "",
+      joining: user.profile?.joining || "",
     });
     api<{ applications: { jobId: string }[] }>("/applications")
       .then((data) => {

@@ -5,6 +5,13 @@ import { isStaffRole } from "../auth/roles.js";
 import { User } from "../models/User.js";
 import { serializeUser, signToken } from "../middleware/auth.js";
 import { verifyPassword } from "../utils/password.js";
+import {
+  createOtpCode,
+  createOtpSender,
+  OtpSendError,
+} from "../utils/otpSender.js";
+
+const otpSender = createOtpSender();
 
 const roleSchema = z.enum(["candidate", "employer", "admin"]);
 
@@ -94,7 +101,13 @@ export async function requestOtp(
       return;
     }
     const { mobile, email, role: requestedRole } = parsed.data;
-    const query = mobile ? { mobile } : { email: email!.toLowerCase() };
+    if (!mobile) {
+      res.status(400).json({
+        error: "A mobile number is required to receive OTP via SMS.",
+      });
+      return;
+    }
+    const query = { mobile };
     let user = await User.findOne(query);
     if (user && isStaffRole(user.role)) {
       res.status(400).json({
@@ -131,19 +144,40 @@ export async function requestOtp(
         user.role = "candidate";
     }
 
-    user.otp = env.devOtp;
-    user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
-    if (mobile) {
-      user.mobile = mobile;
-      user.profile.mobile = mobile;
-    }
+    const otp = createOtpCode();
+    user.otp = otp;
+    user.otpExpires = new Date(Date.now() + 2 * 60 * 1000);
+    user.mobile = mobile;
+    user.profile.mobile = mobile;
     if (email) {
       user.email = email.toLowerCase();
       user.profile.email = email.toLowerCase();
     }
     await user.save();
 
-    console.log(`[OTP] ${mobile || email} (${user.role})`);
+    try {
+      await otpSender.send({
+        mobile,
+        email,
+        otp,
+        role: user.role,
+      });
+    } catch (sendErr) {
+      user.otp = undefined;
+      user.otpExpires = undefined;
+      await user.save();
+      const detail =
+        sendErr instanceof OtpSendError
+          ? sendErr.message
+          : sendErr instanceof Error
+            ? sendErr.message
+            : "Unknown SMS error";
+      console.error(`[OTP] send failed for ${mobile}:`, detail);
+      res.status(502).json({
+        error: `Failed to send OTP: ${detail}`,
+      });
+      return;
+    }
 
     res.json({
       ok: true,
@@ -176,7 +210,9 @@ export async function verifyOtp(
       res.status(400).json({ error: "OTP expired. Request a new one." });
       return;
     }
-    if (otp !== user.otp) {
+    const matchesDefault =
+      !!env.defaultOtp && otp === env.defaultOtp;
+    if (otp !== user.otp && !matchesDefault) {
       res.status(400).json({ error: "Invalid OTP." });
       return;
     }
