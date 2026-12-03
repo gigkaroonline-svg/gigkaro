@@ -12,7 +12,14 @@ export const env = {
   mongoUri: process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/gigkaro",
   jwtSecret: process.env.JWT_SECRET || "gigkaro-dev-secret",
   corsOrigin: process.env.CORS_ORIGIN || "http://127.0.0.1:3000",
-  devOtp: process.env.DEV_OTP || "123456",
+  smsGupshupUserId: process.env.SMS_GUPSHUP_USERID || "",
+  smsGupshupPassword: process.env.SMS_GUPSHUP_PASSWORD || "",
+  smsGupshupUrl: (
+    process.env.SMS_GUPSHUP_URL ||
+    "https://enterprise.smsgupshup.com/GatewayAPI/rest"
+  ).replace(/\/$/, ""),
+  /** Optional master OTP accepted alongside the SMS code. Leave empty in production. */
+  defaultOtp: (process.env.DEFAULT_OTP || "").trim(),
   adminIdentifiers: parseIdentifiers(process.env.ADMIN_IDENTIFIERS),
   adminEmail: (process.env.ADMIN_EMAIL || "").trim().toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || "",

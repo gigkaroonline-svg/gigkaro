@@ -30,7 +30,7 @@ import {
 export function GigKaroLogo() {
   return (
     <Link href="/" className="logo" aria-label={uiText("gigkaroHome")}>
-      {uiText("gigkaro")}
+      <img src="/images/gigkaro_logo.png" alt={uiText("gigkaro")} />
     </Link>
   );
 }

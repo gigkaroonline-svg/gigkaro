@@ -67,7 +67,11 @@ export function CandidatePage({ view = "overview" }: { view?: string }) {
     shift: "Flexible",
     vehicle: "No vehicle required",
     licence: "No",
+    bike: "",
+    pan: "",
+    joining: "",
     dob: "",
+    gender: "",
   };
   const [profile, setProfile] = useState(emptyProfile);
   const [error, setError] = useState("");
@@ -78,7 +82,10 @@ export function CandidatePage({ view = "overview" }: { view?: string }) {
   const [recommended, setRecommended] = useState<Job[]>([]);
   const [notices, setNotices] = useState(false);
   useEffect(() => {
-    if (ready && user?.profile) setProfile({ ...emptyProfile, ...user.profile });
+    if (ready && user?.profile) {
+      setProfile({ ...emptyProfile, ...user.profile });
+      setNotices(Boolean(user.profile.nearbyAlerts));
+    }
   }, [ready, user]);
   useEffect(() => {
     if (!ready || !user) return;
@@ -342,6 +349,20 @@ export function CandidatePage({ view = "overview" }: { view?: string }) {
                       />
                     </div>
                   ))}
+                  <div className="form-field">
+                    <label htmlFor="profile-gender">Gender</label>
+                    <select
+                      id="profile-gender"
+                      value={profile.gender}
+                      onChange={(e) =>
+                        setProfile((v) => ({ ...v, gender: e.target.value }))
+                      }
+                    >
+                      <option value="">Select</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </div>
                 </div>
               </section>
               <section className="panel">
@@ -454,9 +475,19 @@ export function CandidatePage({ view = "overview" }: { view?: string }) {
                   </div>
                   <Switch
                     checked={notices}
-                    onCheckedChange={(value) => {
+                    onCheckedChange={async (value) => {
                       setNotices(value);
-                      toast("Notification preference noted for this session.");
+                      try {
+                        await updateProfile({ nearbyAlerts: value });
+                        toast(
+                          value
+                            ? "Nearby job alerts turned on."
+                            : "Nearby job alerts turned off.",
+                        );
+                      } catch {
+                        setNotices(!value);
+                        toast("Couldn’t save notification preference.");
+                      }
                     }}
                     aria-label={uiText("nearbyJobAlerts")}
                   />

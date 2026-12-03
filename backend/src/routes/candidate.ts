@@ -9,6 +9,9 @@ import {
   unsaveJob,
   getProfile,
   updateProfile,
+  listNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
 } from "../controllers/candidateController.js";
 
 export const applicationsRouter = Router();
@@ -29,3 +32,6 @@ export const candidatesRouter = Router();
 candidatesRouter.use(requireAuth);
 candidatesRouter.get("/me/profile", getProfile);
 candidatesRouter.patch("/me/profile", updateProfile);
+candidatesRouter.get("/me/notifications", listNotifications);
+candidatesRouter.post("/me/notifications/read-all", markAllNotificationsRead);
+candidatesRouter.post("/me/notifications/:id/read", markNotificationRead);

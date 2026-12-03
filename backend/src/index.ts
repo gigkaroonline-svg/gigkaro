@@ -101,8 +101,10 @@ async function main() {
     },
   );
 
-  app.listen(env.port, "127.0.0.1", () => {
+  // Bind all interfaces so physical phones on the same Wi‑Fi can hit the QA API.
+  app.listen(env.port, "0.0.0.0", () => {
     console.log(`GigKaro API ready at http://127.0.0.1:${env.port}`);
+    console.log(`LAN (phone): http://<your-pc-ip>:${env.port}/api`);
   });
 }
 

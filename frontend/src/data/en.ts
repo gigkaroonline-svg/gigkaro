@@ -165,7 +165,7 @@ export const english = {
   jobUpdates: "Job updates",
   nearbyJobAlerts: "Nearby job alerts",
   saveYourPreferenceLiveNotificationsArenTActiveInThis:
-    "Save your preference. Live notifications aren’t active yet.",
+    "We’ll alert you in your account when admin posts jobs near your pincode.",
   language: "Language",
   preferredLanguage: "Preferred language",
   english: "English",
