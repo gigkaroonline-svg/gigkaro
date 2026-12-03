@@ -56,6 +56,7 @@ export type Application = {
   pincode: string;
   bike: string;
   licence: string;
+  pan: string;
   joining: string;
   status: "Applied" | "Contacted" | "Interview" | "Selected" | "Joined";
   createdAt: string;

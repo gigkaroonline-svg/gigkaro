@@ -5,9 +5,15 @@ import { PartnerCheckSettings } from "../models/PartnerCheckSettings.js";
 import { PartnerLead } from "../models/PartnerLead.js";
 import { SheetSource } from "../models/SheetSource.js";
 import type { AuthRequest } from "../middleware/auth.js";
-import { captureSheetBaseline, retryLeadLocality, syncSheetSource } from "../services/partnerCheck.js";
+import {
+  captureSheetBaseline,
+  reassignApplicationPartner,
+  reassignPartnerLead,
+  retryLeadLocality,
+  syncSheetSource,
+} from "../services/partnerCheck.js";
 import { sheetsConfigured } from "../services/sheets.js";
-import { VAHAN_COMPANIES, vahanClientName } from "../data/vahanClients.js";
+import { VAHAN_CITIES, VAHAN_COMPANIES, vahanClientName } from "../data/vahanClients.js";
 
 function serializeSheet(source: {
   _id: { toString(): string };
@@ -402,6 +408,98 @@ export async function patchApplicationLocality(
   }
 }
 
+function partnerReassignResponse(lead: {
+  status: string;
+  clientName: string;
+  lastError?: string;
+}) {
+  return {
+    partnerCheck: {
+      status: lead.status,
+      clientName: lead.clientName,
+      detail:
+        lead.status === "queued" || lead.status === "waiting"
+          ? `Checking with ${lead.clientName}.`
+          : lead.lastError || "",
+    },
+  };
+}
+
+export async function reassignApplicationPartnerCheck(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const parsed = z
+      .object({
+        clientName: z.string().trim().min(1).max(80),
+        city: z.string().trim().min(1).max(80),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Choose a Vahan company and location." });
+      return;
+    }
+    const lead = await reassignApplicationPartner(String(req.params.id), parsed.data);
+    if (!lead) {
+      res.status(404).json({ error: "Application not found." });
+      return;
+    }
+    res.json(partnerReassignResponse(lead));
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.name === "BadClient" || err.name === "BadPhone" || err.name === "BadCity")
+    ) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    next(err);
+  }
+}
+
+export async function reassignPartnerLeadCheck(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const parsed = z
+      .object({
+        source: z.enum(["gigkaro", "sheet"]),
+        id: z.string().trim().min(1).max(240),
+        clientName: z.string().trim().min(1).max(80),
+        city: z.string().trim().min(1).max(80),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Choose a Vahan company and location." });
+      return;
+    }
+    const lead = await reassignPartnerLead(parsed.data);
+    if (!lead) {
+      res.status(404).json({
+        error:
+          parsed.data.source === "sheet"
+            ? "Sheet lead not found."
+            : "Application not found.",
+      });
+      return;
+    }
+    res.json(partnerReassignResponse(lead));
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.name === "BadClient" || err.name === "BadPhone" || err.name === "BadCity")
+    ) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    next(err);
+  }
+}
+
 export async function listCheckCompanies(_req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const settings = await PartnerCheckSettings.findOne({ key: "default" }).lean();
@@ -410,7 +508,11 @@ export async function listCheckCompanies(_req: AuthRequest, res: Response, next:
       const official = vahanClientName(value);
       if (official && !companies.includes(official)) companies.push(official);
     }
-    res.json({ companies: companies.slice(0, 5), options: VAHAN_COMPANIES });
+    res.json({
+      companies: companies.slice(0, 5),
+      options: [...VAHAN_COMPANIES],
+      cities: [...VAHAN_CITIES],
+    });
   } catch (err) {
     next(err);
   }

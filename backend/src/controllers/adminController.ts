@@ -8,12 +8,32 @@ import { isStaffRole, recruiterStatuses } from "../auth/roles.js";
 import { hashPassword } from "../utils/password.js";
 import { Company } from "../models/Company.js";
 import { Category } from "../models/Category.js";
+import { PartnerLead } from "../models/PartnerLead.js";
 import { allocateJobSlug, serializeJob } from "../utils/jobs.js";
 import { uploadCompanyLogo } from "../utils/gcs.js";
 import { locationCatalog } from "../data/taxonomy.js";
 import { getIndiaPincode } from "../utils/indiaPincodes.js";
 import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
+import { notifyNearbyCandidates } from "../services/nearbyJobAlerts.js";
 import type { AuthRequest } from "../middleware/auth.js";
+
+function partnerLeadDetail(lead: {
+  status?: string;
+  clientName?: string;
+  partnerStatus?: string;
+  lastError?: string;
+}) {
+  if (lead.status === "unique") return `Unique for ${lead.clientName}`;
+  if (lead.status === "not_unique") {
+    return lead.partnerStatus
+      ? `${lead.partnerStatus} at ${lead.clientName}`
+      : `Already referred to ${lead.clientName}`;
+  }
+  if (lead.status === "queued" || lead.status === "waiting") {
+    return `Checking with ${lead.clientName}.`;
+  }
+  return lead.lastError || "";
+}
 
 function locationLabelForPincode(pincode: string) {
   const pin = String(pincode || "").trim();
@@ -330,6 +350,15 @@ export async function createAdminJob(
       );
     });
 
+    if (data.status === "Active") {
+      void notifyNearbyCandidates(job).catch((err) => {
+        console.error(
+          "[nearby-alerts] createAdminJob",
+          err instanceof Error ? err.message : err,
+        );
+      });
+    }
+
     res.status(201).json({ job: serializeJob(job) });
   } catch (err) {
     next(err);
@@ -461,6 +490,16 @@ export async function patchAdminJob(
         },
       );
     });
+
+    if (parsed.data.status === "Active") {
+      void notifyNearbyCandidates(job).catch((err) => {
+        console.error(
+          "[nearby-alerts] patchAdminJob",
+          err instanceof Error ? err.message : err,
+        );
+      });
+    }
+
     res.json({ job: serializeJob(job) });
   } catch (err) {
     next(err);
@@ -716,14 +755,41 @@ export async function listAdminApplications(
       });
     }
     const filter = clauses.length ? { $and: clauses } : {};
+    const requestedPage = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const total = await Application.countDocuments(filter);
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(requestedPage, pages);
     const apps = await Application.find(filter)
       .sort({ createdAt: -1 })
-      .limit(200)
+      .skip((page - 1) * limit)
+      .limit(limit)
       .populate("jobId")
       .populate("userId", "name mobile email role profile")
       .populate("assignedTo", "name email role");
 
+    const applicationIds = apps.map((app) => app._id);
+    const partnerLeads = applicationIds.length
+      ? await PartnerLead.find({
+          source: "gigkaro",
+          applicationIds: { $in: applicationIds },
+        }).sort({ priority: 1 })
+      : [];
+    const leadsByApplication = new Map<string, typeof partnerLeads>();
+    for (const lead of partnerLeads) {
+      for (const id of lead.applicationIds || []) {
+        const key = id.toString();
+        const list = leadsByApplication.get(key) || [];
+        list.push(lead);
+        leadsByApplication.set(key, list);
+      }
+    }
+
     res.json({
+      page,
+      limit,
+      total,
+      pages,
       applications: apps.map((a) => {
         const jobRaw = a.jobId as unknown;
         const job =
@@ -737,8 +803,17 @@ export async function listAdminApplications(
           email?: string;
           role?: string;
         } | null;
+        const appId = a._id.toString();
+        const partnerChecks = (leadsByApplication.get(appId) || [])
+          .sort((left, right) => (left.priority || 99) - (right.priority || 99))
+          .map((lead) => ({
+            company: lead.clientName,
+            priority: lead.priority || 0,
+            status: lead.status || "",
+            detail: partnerLeadDetail(lead),
+          }));
         return {
-          id: a._id.toString(),
+          id: appId,
           jobId:
             job?.id ||
             (typeof a.jobId === "object" && a.jobId && "_id" in a.jobId
@@ -750,10 +825,22 @@ export async function listAdminApplications(
           location: locationLabelForPincode(a.pincode),
           bike: a.bike,
           licence: a.licence,
+          pan: a.pan || "",
           joining: a.joining,
           status: a.status,
           createdAt: a.createdAt?.toISOString?.() ?? new Date().toISOString(),
           experience: a.joining,
+          attribution: {
+            source: a.attribution?.source || a.attribution?.utmSource || "",
+            medium: a.attribution?.medium || a.attribution?.utmMedium || "",
+            campaign: a.attribution?.campaign || a.attribution?.utmCampaign || "",
+            referrer: a.attribution?.referrer || "",
+            utmSource: a.attribution?.utmSource || "",
+            utmMedium: a.attribution?.utmMedium || "",
+            utmCampaign: a.attribution?.utmCampaign || "",
+            utmContent: a.attribution?.utmContent || "",
+            utmTerm: a.attribution?.utmTerm || "",
+          },
           assignedTo: assignedRecruiter(a.assignedTo),
           partnerCheck: a.partnerCheck?.status
             ? {
@@ -762,6 +849,7 @@ export async function listAdminApplications(
                 detail: a.partnerCheck.detail || "",
               }
             : null,
+          partnerChecks,
           job,
           candidate: userRaw
             ? {
@@ -898,6 +986,7 @@ export async function patchAdminApplication(
         pincode: app.pincode,
         bike: app.bike,
         licence: app.licence,
+        pan: app.pan || "",
         joining: app.joining,
         status: app.status,
         assignedTo: assignedRecruiter(app.assignedTo),

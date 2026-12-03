@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiError } from "@/lib/api";
-import { trackEvent } from "@/lib/first-party-analytics";
+import { getAttribution, trackEvent } from "@/lib/first-party-analytics";
 import { similarJobsPath } from "@/lib/hub-index";
 import type { Job } from "@/types";
 
@@ -28,6 +28,7 @@ export const applicationSchema = z.object({
   pincode: z.string().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode."),
   bike: z.string().min(1, "Choose an answer."),
   licence: z.string().min(1, "Choose an answer."),
+  pan: z.string().min(1, "Choose an answer."),
   joining: z.string().min(1, "Choose when you can join."),
 });
 type Values = z.infer<typeof applicationSchema>;
@@ -37,6 +38,11 @@ export const applicationQuestions = [
   {
     key: "licence",
     label: "Do you have a driving licence?",
+    choices: ["Yes", "No"],
+  },
+  {
+    key: "pan",
+    label: "Do you have a PAN card?",
     choices: ["Yes", "No"],
   },
   {
@@ -86,6 +92,7 @@ export function ApplyButton({
       pincode: job.pincode || "560034",
       bike: "",
       licence: "",
+      pan: "",
       joining: "",
     },
   });
@@ -100,9 +107,10 @@ export function ApplyButton({
       name: user.profile?.name || user.name || "",
       mobile: user.profile?.mobile || user.mobile || "",
       pincode: user.profile?.pincode || job.pincode || "560034",
-      bike: "",
-      licence: "",
-      joining: "",
+      bike: user.profile?.bike || "",
+      licence: user.profile?.licence || "",
+      pan: user.profile?.pan || "",
+      joining: user.profile?.joining || "",
     });
     api<{ applications: { jobId: string }[] }>("/applications")
       .then((data) => {
@@ -124,7 +132,11 @@ export function ApplyButton({
       await api("/applications/public", {
         method: "POST",
         auth: false,
-        body: JSON.stringify({ ...values, jobId: job.id }),
+        body: JSON.stringify({
+          ...values,
+          jobId: job.id,
+          attribution: getAttribution(),
+        }),
       });
       markAppliedLocally(job.id);
       setApplied(true);
