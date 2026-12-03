@@ -173,6 +173,9 @@ class GigKaroApi {
     required String mobile,
     required String otp,
     String role = 'candidate',
+    String? name,
+    String? city,
+    String? pincode,
   }) =>
       _guard(() async {
         final response = await _dio.post<dynamic>(
@@ -181,6 +184,10 @@ class GigKaroApi {
             'mobile': mobile.trim(),
             'otp': otp.trim(),
             'role': role,
+            if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+            if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+            if (pincode != null && pincode.trim().isNotEmpty)
+              'pincode': pincode.trim(),
           },
         );
         final map = _map(response.data);
