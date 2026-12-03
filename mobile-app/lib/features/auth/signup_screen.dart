@@ -333,9 +333,13 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     final selectedPin = _selectedPincode?.trim() ?? '';
     final pinOk = RegExp(r'^[1-9]\d{5}$').hasMatch(selectedPin);
     try {
-      final result = await ref
-          .read(otpServiceProvider)
-          .verifyOtp(mobile: phone, otp: otp);
+      final result = await ref.read(otpServiceProvider).verifyOtp(
+            mobile: phone,
+            otp: otp,
+            name: name,
+            city: location,
+            pincode: pinOk ? selectedPin : null,
+          );
       await ref
           .read(authProvider.notifier)
           .establish(token: result.token, user: result.user);

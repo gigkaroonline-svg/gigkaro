@@ -45,9 +45,16 @@ android {
                 "Missing android/key.properties — required for release signing. " +
                     "Create an upload keystore and key.properties (do not commit either)."
             }
+            // storeFile in key.properties is relative to android/ (same dir as key.properties),
+            // not android/app/ — use rootProject.file, not file().
+            val releaseStoreFile = rootProject.file(keystoreProperties["storeFile"] as String)
+            check(releaseStoreFile.isFile) {
+                "Missing upload keystore at ${releaseStoreFile.invariantSeparatorsPath}. " +
+                    "Expected path relative to android/ (e.g. storeFile=upload-keystore.jks)."
+            }
             keyAlias = keystoreProperties["keyAlias"] as String
             keyPassword = keystoreProperties["keyPassword"] as String
-            storeFile = file(keystoreProperties["storeFile"] as String)
+            storeFile = releaseStoreFile
             storePassword = keystoreProperties["storePassword"] as String
         }
     }

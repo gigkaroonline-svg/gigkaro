@@ -3,6 +3,7 @@ import { z } from "zod";
 import { env, isAdminIdentifier } from "../config/env.js";
 import { isStaffRole } from "../auth/roles.js";
 import { User } from "../models/User.js";
+import { PendingOtp } from "../models/PendingOtp.js";
 import { serializeUser, signToken } from "../middleware/auth.js";
 import { verifyPassword } from "../utils/password.js";
 import {
@@ -23,7 +24,7 @@ const requestOtpSchema = z
       .optional(),
     email: z.string().email().optional(),
     role: roleSchema.default("candidate"),
-    /** login = existing users only; signup/default may create the account. */
+    /** login = existing users only; signup stores OTP pending until verify. */
     intent: z.enum(["login", "signup"]).default("signup"),
   })
   .refine((v) => !!v.mobile || !!v.email, {
@@ -68,6 +69,16 @@ const verifyOtpSchema = z
     email: z.string().email().optional(),
     otp: z.string().min(4),
     role: roleSchema.default("candidate"),
+    /** Required when creating a new account from a pending signup OTP. */
+    name: z.string().trim().min(2).max(80).optional(),
+    city: z.string().trim().min(2).max(120).optional(),
+    pincode: z
+      .string()
+      .trim()
+      .optional()
+      .refine((v) => !v || /^[1-9]\d{5}$/.test(v), {
+        message: "Enter a valid 6-digit pincode.",
+      }),
   })
   .refine((v) => !!v.mobile || !!v.email, {
     message: "Provide a mobile number or email.",
@@ -162,6 +173,9 @@ export async function requestOtp(
       });
       return;
     }
+    const otp = createOtpCode();
+    const otpExpires = new Date(Date.now() + 2 * 60 * 1000);
+
     if (!user) {
       if (intent === "login") {
         res.status(404).json({
@@ -169,24 +183,49 @@ export async function requestOtp(
         });
         return;
       }
-      user = await User.create({
-        ...query,
-        role,
-        name: role === "admin" ? "GigKaro Admin" : "",
-        profile: {
-          ...(mobile ? { mobile } : { email: email!.toLowerCase() }),
-          name: role === "admin" ? "GigKaro Admin" : "",
-        },
+      // Signup for a new number: store OTP only — User is created on verify.
+      if (role === "admin") {
+        res.status(400).json({
+          error: "Staff accounts sign in with email and password.",
+        });
+        return;
+      }
+      await PendingOtp.findOneAndUpdate(
+        { mobile },
+        { mobile, otp, otpExpires, role },
+        { upsert: true, new: true },
+      );
+      try {
+        await otpSender.send({ mobile, email, otp, role });
+      } catch (sendErr) {
+        await PendingOtp.deleteOne({ mobile });
+        const detail =
+          sendErr instanceof OtpSendError
+            ? sendErr.message
+            : sendErr instanceof Error
+              ? sendErr.message
+              : "Unknown SMS error";
+        console.error(`[OTP] send failed for ${mobile}:`, detail);
+        res.status(502).json({
+          error: `Failed to send OTP: ${detail}`,
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        message: "Enter the 6-digit code to continue.",
       });
-    } else if (!isStaffRole(user.role)) {
+      return;
+    }
+
+    if (!isStaffRole(user.role)) {
       if (role === "employer") user.role = role;
       else if (role === "candidate" && user.role !== "employer")
         user.role = "candidate";
     }
 
-    const otp = createOtpCode();
     user.otp = otp;
-    user.otpExpires = new Date(Date.now() + 2 * 60 * 1000);
+    user.otpExpires = otpExpires;
     user.mobile = mobile;
     user.profile.mobile = mobile;
     if (email) {
@@ -239,10 +278,76 @@ export async function verifyOtp(
       res.status(400).json({ error: parsed.error.issues[0]?.message });
       return;
     }
-    const { mobile, email, otp, role: requestedRole } = parsed.data;
+    const {
+      mobile,
+      email,
+      otp,
+      role: requestedRole,
+      name,
+      city,
+      pincode,
+    } = parsed.data;
     const query = mobile ? { mobile } : { email: email!.toLowerCase() };
-    const user = await User.findOne(query);
-    if (!user || !user.otp || !user.otpExpires) {
+    let user = await User.findOne(query);
+    const matchesDefault = !!env.defaultOtp && otp === env.defaultOtp;
+
+    if (!user) {
+      if (!mobile) {
+        res.status(400).json({ error: "Request an OTP first." });
+        return;
+      }
+      const pending = await PendingOtp.findOne({ mobile });
+      if (!pending?.otp || !pending.otpExpires) {
+        res.status(400).json({ error: "Request an OTP first." });
+        return;
+      }
+      if (pending.otpExpires.getTime() < Date.now()) {
+        await PendingOtp.deleteOne({ mobile });
+        res.status(400).json({ error: "OTP expired. Request a new one." });
+        return;
+      }
+      if (otp !== pending.otp && !matchesDefault) {
+        res.status(400).json({ error: "Invalid OTP." });
+        return;
+      }
+      if (!name || name.trim().length < 2) {
+        res.status(400).json({
+          error: "Enter your name to finish signup.",
+        });
+        return;
+      }
+      if (!city || city.trim().length < 2) {
+        res.status(400).json({
+          error: "Enter your location to finish signup.",
+        });
+        return;
+      }
+      const role = resolveRole(requestedRole, mobile, email, pending.role);
+      if (!role || role === "admin" || isStaffRole(role)) {
+        res.status(400).json({
+          error: "Staff accounts sign in with email and password.",
+        });
+        return;
+      }
+      const pin = pincode?.trim() || "";
+      user = await User.create({
+        mobile,
+        role,
+        name: name.trim(),
+        profile: {
+          mobile,
+          name: name.trim(),
+          city: city.trim(),
+          pincode: pin,
+        },
+      });
+      await PendingOtp.deleteOne({ mobile });
+      const token = signToken(user);
+      res.json({ token, user: serializeUser(user) });
+      return;
+    }
+
+    if (!user.otp || !user.otpExpires) {
       res.status(400).json({ error: "Request an OTP first." });
       return;
     }
@@ -250,8 +355,6 @@ export async function verifyOtp(
       res.status(400).json({ error: "OTP expired. Request a new one." });
       return;
     }
-    const matchesDefault =
-      !!env.defaultOtp && otp === env.defaultOtp;
     if (otp !== user.otp && !matchesDefault) {
       res.status(400).json({ error: "Invalid OTP." });
       return;
