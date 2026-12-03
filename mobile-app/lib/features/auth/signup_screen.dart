@@ -101,6 +101,19 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
           _locationSuggestions = hits;
           _showLocationSuggestions = hits.isNotEmpty;
         });
+        if (hits.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final ctx = _locationFocus.context;
+            if (ctx == null) return;
+            Scrollable.ensureVisible(
+              ctx,
+              alignment: 0.65,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+            );
+          });
+        }
       } catch (_) {
         if (!mounted) return;
         _closeLocationSuggestions();
@@ -658,34 +671,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _fieldShell(
-                            child: TextField(
-                              controller: _locationController,
-                              focusNode: _locationFocus,
-                              textCapitalization: TextCapitalization.words,
-                              textInputAction: TextInputAction.send,
-                              style: textTheme.titleSmall?.copyWith(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.foreground,
-                              ),
-                              decoration: _fieldDecoration(
-                                'City or area name',
-                                textTheme,
-                              ),
-                              onChanged: _onLocationChanged,
-                              onTapOutside: (_) {
-                                _locationFocus.unfocus();
-                                _closeLocationSuggestions();
-                              },
-                              onSubmitted: (_) {
-                                _closeLocationSuggestions();
-                                _onPrimary();
-                              },
-                            ),
-                          ),
+                          // Suggestions above the field so they stay visible
+                          // above the keyboard near the bottom of the form.
                           if (_showLocationSuggestions) ...[
-                            const SizedBox(height: 4),
                             TextFieldTapRegion(
                               child: Material(
                                 color: Colors.white,
@@ -759,7 +747,34 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 4),
                           ],
+                          _fieldShell(
+                            child: TextField(
+                              controller: _locationController,
+                              focusNode: _locationFocus,
+                              textCapitalization: TextCapitalization.words,
+                              textInputAction: TextInputAction.send,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.foreground,
+                              ),
+                              decoration: _fieldDecoration(
+                                'City or area name',
+                                textTheme,
+                              ),
+                              onChanged: _onLocationChanged,
+                              onTapOutside: (_) {
+                                _locationFocus.unfocus();
+                                _closeLocationSuggestions();
+                              },
+                              onSubmitted: (_) {
+                                _closeLocationSuggestions();
+                                _onPrimary();
+                              },
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 18),
