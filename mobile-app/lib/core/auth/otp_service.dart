@@ -64,7 +64,17 @@ class OtpService {
     required String mobile,
     required String otp,
     String role = 'candidate',
+    String? name,
+    String? city,
+    String? pincode,
   }) {
-    return _api.verifyOtp(mobile: mobile, otp: otp, role: role);
+    return _api.verifyOtp(
+      mobile: mobile,
+      otp: otp,
+      role: role,
+      name: name,
+      city: city,
+      pincode: pincode,
+    );
   }
 }
