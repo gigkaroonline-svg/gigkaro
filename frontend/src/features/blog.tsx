@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Breadcrumb, EmptyState } from "@/components/primitives";
+import { BlogLeadPopup } from "@/features/blog-lead-popup";
 import { API_URL, apiAssetUrl } from "@/lib/api";
 import { looksLikeBlogHtml, renderBlogBody } from "@/lib/blog-html";
 import { BLOG_PAGE_SIZE, blogListHref } from "@/lib/blog-list";
@@ -280,6 +281,7 @@ export function BlogArticle({
           All stories
         </Link>
       </article>
+      <BlogLeadPopup slug={post.slug} />
     </>
   );
 }
