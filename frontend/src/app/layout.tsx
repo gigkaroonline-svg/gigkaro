@@ -46,10 +46,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en-IN">
-      <head>
+      <body>
         <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-4P3BVSX9C2"
+          id="google-gtag-js"
           strategy="beforeInteractive"
+          {...({
+            src: "https://www.googletagmanager.com/gtag/js?id=G-4P3BVSX9C2",
+          } as Record<string, string>)}
         />
         <Script id="google-tag" strategy="beforeInteractive">
           {`
@@ -59,8 +62,6 @@ export default function RootLayout({
             gtag('config', 'G-4P3BVSX9C2');
           `}
         </Script>
-      </head>
-      <body>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteSchema()) }}

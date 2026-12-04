@@ -158,7 +158,11 @@ function newRow(): BuilderRow {
 export function SupermarketStaffHiringPage() {
   const [rows, setRows] = useState<BuilderRow[]>([newRow()]);
   const [draft, setDraft] = useState<EmployerRequirementDraft | null>(null);
-  const [deptPanel, setDeptPanel] = useState({
+  const [deptPanel, setDeptPanel] = useState<{
+    storeLocation: string;
+    departmentOrRole: string;
+    headcount: string;
+  }>({
     storeLocation: "",
     departmentOrRole: supermarketRoleOptions[0],
     headcount: "",
