@@ -2421,7 +2421,10 @@ const sheetFields = [
   ["recruiter", "Recruiter name"],
 ] as const;
 
-function sheetProblem(message: string): { text: string; href?: string } {
+function sheetProblem(
+  message: string,
+  access: "viewer" | "editor" = "viewer",
+): { text: string; href?: string } {
   const link = message.match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/\S+/)?.[0];
   if (/has not been used|it is disabled|turned off for this Google project/i.test(message)) {
     return {
@@ -2429,7 +2432,12 @@ function sheetProblem(message: string): { text: string; href?: string } {
       href: link || "https://console.cloud.google.com/apis/library/sheets.googleapis.com",
     };
   }
-  if (/cannot open that sheet|permission|forbidden/i.test(message)) {
+  if (/cannot open that sheet|permission|forbidden|editor for output/i.test(message)) {
+    if (/editor for output|as an editor/i.test(message) || access === "editor") {
+      return {
+        text: "This account cannot write that sheet. Share it with the storage service account as an editor.",
+      };
+    }
     return {
       text: "This account cannot open that sheet. Share it with the storage service account as a viewer.",
     };
@@ -2882,7 +2890,9 @@ function OutputSheets() {
           spreadsheetId,
           tab,
           filters,
-          active: true,
+          active: editingId
+            ? sheets.find((sheet) => sheet.id === editingId)?.active !== false
+            : true,
         }),
       });
       resetForm();
@@ -2972,13 +2982,14 @@ function OutputSheets() {
         </p>
       )}
       {sheets.map((sheet) => {
-        const problem = sheet.lastError ? sheetProblem(sheet.lastError) : null;
+        const problem = sheet.lastError ? sheetProblem(sheet.lastError, "editor") : null;
         return (
           <div key={sheet.id} className="row spread">
             <div>
               <strong>{sheet.name}</strong>
               <div className="muted">
                 {sheet.tab}
+                {sheet.active === false ? " · Paused" : ""}
                 {sheet.rowsPushed ? ` · ${sheet.rowsPushed} rows pushed` : ""}
                 {sheet.exportedCount ? ` · ${sheet.exportedCount} applications tracked` : ""}
               </div>

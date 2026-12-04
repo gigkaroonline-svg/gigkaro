@@ -39,25 +39,6 @@ function matchesFilters(
   return true;
 }
 
-function mongoFilterFor(filters: OutputFilters) {
-  const query: Record<string, unknown> = {};
-  if (filters.bike) {
-    query.bike = { $in: yesNoVariants(filters.bike) };
-  }
-  if (filters.licence) {
-    query.licence = { $in: yesNoVariants(filters.licence) };
-  }
-  if (filters.pan) {
-    query.pan = { $in: yesNoVariants(filters.pan) };
-  }
-  return query;
-}
-
-function yesNoVariants(value: "Yes" | "No") {
-  if (value === "Yes") return ["Yes", "yes", "YES", "Y", "y", "true", "True"];
-  return ["No", "no", "NO", "N", "n", "false", "False"];
-}
-
 type OutputApplication = {
   _id: { toString(): string };
   name?: string;
@@ -109,26 +90,14 @@ async function ensureHeaderRow(spreadsheetId: string, tab: string) {
     headers.every((header, index) => first[index] === header);
   if (matches) return;
 
-  // Empty sheet (or blank first row): write our headers.
   if (!existing.length || !first.some(Boolean)) {
-    await writeSheetRange(spreadsheetId, tab, "A1", [headers]);
+    await writeSheetRange(spreadsheetId, tab, "A1", [headers], "RAW");
     return;
   }
 
-  // Sheet already has other content — still append a header marker row so new
-  // data is labeled, then continue. Prefer failing loudly if columns look wrong.
-  const looksLikeOurSheet = headers.some((header) => first.includes(header));
-  if (!looksLikeOurSheet) {
-    throw new Error(
-      "That tab already has different headers. Use a blank tab, or clear row 1 so GigKaro can write its columns.",
-    );
-  }
-}
-
-async function appendInChunks(spreadsheetId: string, tab: string, rows: string[][]) {
-  for (let index = 0; index < rows.length; index += APPEND_CHUNK) {
-    await appendSheetRows(spreadsheetId, tab, rows.slice(index, index + APPEND_CHUNK));
-  }
+  throw new Error(
+    "That tab already has different headers. Use a blank tab, or clear row 1 so GigKaro can write its columns.",
+  );
 }
 
 /** Claim application ids before writing so concurrent pushes do not double-append. */
@@ -151,14 +120,66 @@ async function releaseExportIds(sourceId: string, ids: string[]) {
   await OutputSheet.updateOne({ _id: sourceId }, { $pullAll: { exportedIds: ids } });
 }
 
+async function markPushSuccess(sourceId: string, added: number) {
+  await OutputSheet.updateOne(
+    { _id: sourceId },
+    {
+      $inc: { rowsPushed: added },
+      $set: { lastError: "", lastPushedAt: new Date() },
+    },
+  );
+}
+
+async function markPushError(sourceId: string, message: string) {
+  await OutputSheet.updateOne(
+    { _id: sourceId },
+    { $set: { lastError: message, lastPushedAt: new Date() } },
+  );
+}
+
+/**
+ * Claim → append per chunk. Only release ids that were not written.
+ * Already-written chunks keep their claims so retries do not duplicate them.
+ */
+async function appendClaimedRows(
+  sourceId: string,
+  spreadsheetId: string,
+  tab: string,
+  apps: OutputApplication[],
+) {
+  let written = 0;
+  const unwritten: string[] = [];
+  for (let index = 0; index < apps.length; index += APPEND_CHUNK) {
+    const chunk = apps.slice(index, index + APPEND_CHUNK);
+    const chunkIds = chunk.map((app) => app._id.toString());
+    try {
+      await appendSheetRows(
+        spreadsheetId,
+        tab,
+        chunk.map((app) => rowForApplication(app)),
+        "RAW",
+      );
+      written += chunk.length;
+    } catch (err) {
+      unwritten.push(...chunkIds);
+      // Release only this chunk and any later unattempted ids.
+      const remaining = apps.slice(index).map((app) => app._id.toString());
+      await releaseExportIds(sourceId, remaining);
+      throw err;
+    }
+  }
+  void unwritten;
+  return written;
+}
+
 export async function pushOutputSheet(id: string) {
   clearSheetsTokenCache();
   const source = await OutputSheet.findById(id);
   if (!source) throw new Error("Output sheet not found.");
   if (!sheetsConfigured()) {
-    source.lastError = "Google service account is not configured.";
-    await source.save();
-    return { source, added: 0 };
+    await markPushError(source._id.toString(), "Google service account is not configured.");
+    const saved = await OutputSheet.findById(source._id);
+    return { source: saved || source, added: 0 };
   }
 
   const filters = filtersFromDoc(source);
@@ -166,7 +187,8 @@ export async function pushOutputSheet(id: string) {
 
   try {
     const exported = new Set((source.exportedIds || []).map(String));
-    const apps = await Application.find(mongoFilterFor(filters))
+    // Normalize Yes/No in memory so spaced/odd values match auto-push.
+    const apps = await Application.find()
       .sort({ createdAt: 1 })
       .populate("jobId", "title company city locality")
       .lean();
@@ -180,26 +202,32 @@ export async function pushOutputSheet(id: string) {
     claimedIds = await claimExportIds(source._id.toString(), pendingIds);
     const claimedSet = new Set(claimedIds);
     const toWrite = pending.filter((app) => claimedSet.has(app._id.toString()));
-    const rows = toWrite.map((app) => rowForApplication(app as OutputApplication));
 
-    if (rows.length) {
-      await appendInChunks(source.spreadsheetId, source.tab, rows);
+    let added = 0;
+    try {
+      added = await appendClaimedRows(
+        source._id.toString(),
+        source.spreadsheetId,
+        source.tab,
+        toWrite as OutputApplication[],
+      );
+      // appendClaimedRows owns claim release for failed/remaining chunks.
+      claimedIds = [];
+    } catch (err) {
+      claimedIds = [];
+      throw err;
     }
 
+    await markPushSuccess(source._id.toString(), added);
     const fresh = await OutputSheet.findById(source._id);
-    if (!fresh) return { source, added: rows.length };
-    fresh.rowsPushed = (fresh.rowsPushed || 0) + rows.length;
-    fresh.lastError = "";
-    fresh.lastPushedAt = new Date();
-    await fresh.save();
-    return { source: fresh, added: rows.length };
+    return { source: fresh || source, added };
   } catch (err) {
+    // Release only when failure happened before/during claim (no append yet).
     if (claimedIds.length) {
       await releaseExportIds(source._id.toString(), claimedIds).catch(() => undefined);
     }
-    source.lastError = err instanceof Error ? err.message : "Could not write to that sheet.";
-    source.lastPushedAt = new Date();
-    await source.save();
+    const message = err instanceof Error ? err.message : "Could not write to that sheet.";
+    await markPushError(source._id.toString(), message);
     throw err;
   }
 }
@@ -215,6 +243,7 @@ export async function pushApplicationToOutputSheets(applicationId: string) {
   const sources = await OutputSheet.find({ active: true });
   for (const source of sources) {
     let claimedIds: string[] = [];
+    let wrote = false;
     try {
       const filters = filtersFromDoc(source);
       if (!matchesFilters(app, filters)) continue;
@@ -223,27 +252,22 @@ export async function pushApplicationToOutputSheets(applicationId: string) {
       if (!claimedIds.length) continue;
 
       await ensureHeaderRow(source.spreadsheetId, source.tab);
-      await appendSheetRows(source.spreadsheetId, source.tab, [
-        rowForApplication(app as OutputApplication),
-      ]);
-
-      const fresh = await OutputSheet.findById(source._id);
-      if (!fresh) continue;
-      fresh.rowsPushed = (fresh.rowsPushed || 0) + 1;
-      fresh.lastError = "";
-      fresh.lastPushedAt = new Date();
-      await fresh.save();
+      await appendSheetRows(
+        source.spreadsheetId,
+        source.tab,
+        [rowForApplication(app as OutputApplication)],
+        "RAW",
+      );
+      wrote = true;
+      claimedIds = [];
+      await markPushSuccess(source._id.toString(), 1);
     } catch (err) {
-      if (claimedIds.length) {
+      if (claimedIds.length && !wrote) {
         await releaseExportIds(source._id.toString(), claimedIds).catch(() => undefined);
       }
-      source.lastError = err instanceof Error ? err.message : "Could not write to that sheet.";
-      source.lastPushedAt = new Date();
-      await source.save().catch(() => undefined);
-      console.error(
-        "Output sheet push failed",
-        err instanceof Error ? err.message : err,
-      );
+      const message = err instanceof Error ? err.message : "Could not write to that sheet.";
+      await markPushError(source._id.toString(), message).catch(() => undefined);
+      console.error("Output sheet push failed", message);
     }
   }
 }

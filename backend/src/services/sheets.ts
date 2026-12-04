@@ -93,13 +93,14 @@ export async function appendSheetRows(
   spreadsheetId: string,
   tab: string,
   rows: string[][],
+  valueInputOption: "USER_ENTERED" | "RAW" = "USER_ENTERED",
 ) {
   if (!rows.length) return 0;
   const token = await googleToken();
   const safeTab = tab.replace(/'/g, "''");
   const range = encodeURIComponent(`'${safeTab}'!A:ZZ`);
   const response = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}:append?valueInputOption=${valueInputOption}&insertDataOption=INSERT_ROWS`,
     {
       method: "POST",
       headers: {
@@ -124,13 +125,14 @@ export async function writeSheetRange(
   tab: string,
   a1Range: string,
   rows: string[][],
+  valueInputOption: "USER_ENTERED" | "RAW" = "USER_ENTERED",
 ) {
   if (!rows.length) return 0;
   const token = await googleToken();
   const safeTab = tab.replace(/'/g, "''");
   const range = encodeURIComponent(`'${safeTab}'!${a1Range}`);
   const response = await fetch(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueInputOption=USER_ENTERED`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueInputOption=${valueInputOption}`,
     {
       method: "PUT",
       headers: {

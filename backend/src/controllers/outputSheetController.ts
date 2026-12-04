@@ -120,9 +120,17 @@ export async function patchOutputSheet(req: AuthRequest, res: Response, next: Ne
       res.status(400).json({ error: parsed.error.issues[0]?.message || "Enter the sheet details." });
       return;
     }
+    const existing = await OutputSheet.findById(req.params.id);
+    if (!existing) {
+      res.status(404).json({ error: "Output sheet not found." });
+      return;
+    }
     const update: Record<string, unknown> = { ...parsed.data };
     if (parsed.data.filters) {
-      update.filters = normalizeOutputFilters(parsed.data.filters);
+      update.filters = normalizeOutputFilters({
+        ...normalizeOutputFilters(existing.filters || defaultOutputFilters()),
+        ...parsed.data.filters,
+      });
     }
     const source = await OutputSheet.findByIdAndUpdate(req.params.id, update, { new: true });
     if (!source) {
