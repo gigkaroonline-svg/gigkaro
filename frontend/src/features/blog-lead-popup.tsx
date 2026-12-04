@@ -17,6 +17,8 @@ import {
 
 const STORAGE_KEY = "gigkaro:blog-lead-popup";
 const SCROLL_THRESHOLD = 0.3;
+const COUNTRIES_URL =
+  "https://portal-bd-prod.earlyjobs.ai/api/global/countries";
 const INDIA_DEFAULT: CountryOption = {
   name: "India",
   alpha2Code: "IN",
@@ -69,18 +71,42 @@ function countryLabel(country: CountryOption) {
   return `${country.flag} ${country.alpha2Code} ${country.phoneCode}`;
 }
 
-async function fetchCountries(search: string, limit = 20) {
+type EarlyJobsCountry = {
+  name?: string;
+  alpha2Code?: string;
+  callingCodes?: string[];
+  flag?: string;
+};
+
+function toCountryOption(country: EarlyJobsCountry): CountryOption | null {
+  const callingCode = String(country.callingCodes?.[0] || "").replace(/\D/g, "");
+  const alpha2Code = String(country.alpha2Code || "").trim().toUpperCase();
+  const name = String(country.name || "").trim();
+  if (!callingCode || !alpha2Code || !name) return null;
+  return {
+    name,
+    alpha2Code,
+    callingCode,
+    phoneCode: `+${callingCode}`,
+    flag: String(country.flag || "").trim() || alpha2Code,
+  };
+}
+
+async function fetchCountries(search: string, limit = 10) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (search.trim()) params.set("search", search.trim());
-  const res = await fetch(`/api/blog-leads/countries/?${params.toString()}`, {
+  const res = await fetch(`${COUNTRIES_URL}?${params.toString()}`, {
     headers: { accept: "application/json" },
   });
   if (!res.ok) throw new Error("Could not load countries.");
   const payload = (await res.json()) as {
-    success?: boolean;
-    data?: { countries?: CountryOption[] };
+    status?: boolean;
+    data?: EarlyJobsCountry[];
   };
-  return Array.isArray(payload.data?.countries) ? payload.data.countries : [];
+  if (!Array.isArray(payload.data)) return [];
+  return payload.data
+    .map(toCountryOption)
+    .filter((country): country is CountryOption => Boolean(country));
 }
 
 function DialCodePicker({
@@ -111,7 +137,7 @@ function DialCodePicker({
     let cancelled = false;
     const handle = window.setTimeout(() => {
       setLoading(true);
-      fetchCountries(query, 20)
+      fetchCountries(query, 10)
         .then((countries) => {
           if (cancelled) return;
           const next = countries.length
