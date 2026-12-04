@@ -4027,16 +4027,193 @@ details p {
   border-radius: 8px;
   overflow: hidden;
 }
+.phone-field:has(.blog-lead-dial.is-open) {
+  overflow: visible;
+}
 .phone-field span {
   padding: 0 12px;
   color: #546b88;
   font-size: 14px;
   border-right: 1px solid #e4eaf2;
 }
+.phone-field select {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid #e4eaf2;
+  min-height: 46px;
+  width: auto;
+  max-width: 118px;
+  padding: 0 8px 0 10px;
+  background: #f7f9fc;
+  color: #546b88;
+  font-size: 13px;
+  flex-shrink: 0;
+}
 .phone-field input {
   border: 0;
   border-radius: 0;
   flex: 1;
+}
+.blog-lead-dialog[data-slot="dialog-content"] {
+  gap: 14px;
+  overflow: visible;
+}
+.blog-lead-dialog [data-slot="dialog-description"] {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.blog-lead-form {
+  display: grid;
+  gap: 14px;
+}
+.blog-lead-form .button {
+  width: 100%;
+  margin-top: 2px;
+}
+.blog-lead-intent-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.blog-lead-intent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 1px solid #dbe3ee;
+  border-radius: 10px;
+  background: #fff;
+  color: #25364e;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    color 160ms ease-out,
+    transform 120ms ease-out;
+}
+.blog-lead-intent:hover {
+  background: #f7f9fc;
+  border-color: #c5d3e6;
+}
+.blog-lead-intent:active {
+  transform: scale(0.97);
+}
+.blog-lead-intent.selected {
+  background: #edf4ff;
+  border-color: #609bed;
+  color: var(--primary);
+}
+@media (max-width: 520px) {
+  .blog-lead-intent-row {
+    grid-template-columns: 1fr;
+  }
+}
+.blog-lead-dial {
+  position: relative;
+  flex-shrink: 0;
+}
+.blog-lead-dial-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 10px;
+  border: 0;
+  border-right: 1px solid #e4eaf2;
+  border-radius: 0;
+  background: #f7f9fc;
+  color: #546b88;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.blog-lead-dial-trigger:hover {
+  background: #eef3f9;
+}
+.blog-lead-dial-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: min(280px, calc(100vw - 48px));
+  border: 1px solid #d6dfeb;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(16, 24, 40, 0.12);
+  overflow: hidden;
+}
+.blog-lead-dial-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef2f7;
+  color: #667085;
+}
+.blog-lead-dial-search input,
+.form-field .blog-lead-dial-search input {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  width: 100%;
+  flex: 1;
+  background: transparent;
+  color: #25364e;
+  font-size: 13px;
+  border-radius: 0;
+}
+.blog-lead-dial-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.blog-lead-dial-option {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 9px 10px;
+  cursor: pointer;
+  color: #25364e;
+}
+.blog-lead-dial-option:hover,
+.blog-lead-dial-option.selected {
+  background: #edf4ff;
+}
+.blog-lead-dial-name {
+  font-size: 12px;
+  color: #667085;
+}
+.blog-lead-dial-empty {
+  padding: 14px 10px;
+  color: #667085;
+  font-size: 13px;
+}
+.blog-lead-success {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+}
+.blog-lead-success svg {
+  color: #1e9a61;
+}
+.blog-lead-success .button {
+  width: 100%;
+  margin-top: 6px;
 }
 .question-field {
   border: 0;
