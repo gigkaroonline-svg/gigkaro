@@ -122,11 +122,13 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         return;
       }
 
-      if (!ref.read(authProvider).hasCompleteApplyProfile) {
-        final completed = await context.push<bool>('/complete-profile');
+      // Complete Profile collects basics (name/gender/DOB/bike/PAN/joining).
+      // Licence + pincode are finished on the Apply form itself.
+      if (!ref.read(authProvider).hasBasicProfile) {
+        final completed =
+            await context.push<bool>('/complete-profile?from=apply');
         if (!mounted) return;
-        if (completed != true ||
-            !ref.read(authProvider).hasCompleteApplyProfile) {
+        if (completed != true || !ref.read(authProvider).hasBasicProfile) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Complete your profile to apply.'),

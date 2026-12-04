@@ -38,6 +38,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
   /// Frozen for this screen visit — do not flip to "Edit Profile" after Save.
   late final bool _openedAsEdit;
   late final bool _openedFromAuth;
+  late final bool _openedFromApply;
   late final bool _firstTimeCompletion;
   bool _routeFlagsReady = false;
 
@@ -83,6 +84,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
     final query = GoRouterState.of(context).uri.queryParameters;
     _openedAsEdit = query['edit'] == '1';
     _openedFromAuth = query['from'] == 'auth';
+    _openedFromApply = query['from'] == 'apply';
     // Capture once: after Save, auth.hasBasicProfile flips true and
     // must not turn this visit into the Edit Profile experience.
     _firstTimeCompletion =
@@ -189,9 +191,20 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
   }
 
   /// First-time completion → Home. Edit Profile → Profile. Never reopen Login.
+  /// Apply caller → pop so job detail can open Apply.
   void _leave({bool saved = false}) {
     if (_saving && !saved) return;
     if (!mounted) return;
+
+    // Job Apply pushed this screen — always return a result so Apply can open.
+    if (_openedFromApply) {
+      if (context.canPop()) {
+        context.pop(saved);
+      } else {
+        context.go('/home');
+      }
+      return;
+    }
 
     // First-time complete-profile (after signup/login) always lands on Home.
     if (_firstTimeCompletion || _openedFromAuth) {
@@ -205,7 +218,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
       return;
     }
 
-    // Apply / other callers still receive a pop result.
+    // Other callers still receive a pop result.
     if (context.canPop()) {
       context.pop(saved);
     } else {

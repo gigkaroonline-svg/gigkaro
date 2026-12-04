@@ -21,6 +21,12 @@ class MainShell extends ConsumerWidget {
 
   void _goToTab(BuildContext context, int index) {
     FocusManager.instance.primaryFocus?.unfocus();
+    // About (and any other shell-stack push) sits above the tab body.
+    // Clear it first so Home / Jobs / Profile actually become visible.
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.popUntil((route) => route.isFirst);
+    }
     switch (index) {
       case 1:
         context.go('/jobs');
@@ -55,6 +61,11 @@ class MainShell extends ConsumerWidget {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) {
+          navigator.pop();
+          return;
+        }
         if (index != 0) {
           context.go('/home');
           return;
