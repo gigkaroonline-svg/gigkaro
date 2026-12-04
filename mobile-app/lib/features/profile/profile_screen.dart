@@ -368,7 +368,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 : user?.name,
             mobile: auth.mobile,
             preferences: auth.preferences,
-            profileCompletion: user?.profileCompletion ?? 20,
+            profileCompletion:
+                auth.signedIn ? (user?.profileCompletion ?? 0) : null,
             onOpenApplications: () => _openApplications(),
             onOpenInterviews: () => _openApplications(view: 'interview'),
             onOpenSelected: () => _openApplications(view: 'selected'),
@@ -421,7 +422,8 @@ class _ProfileBody extends StatefulWidget {
   final String? accountName;
   final String? mobile;
   final CandidateProfileDraft preferences;
-  final int profileCompletion;
+  /// Null for guests — completion UI is hidden.
+  final int? profileCompletion;
   final VoidCallback onOpenApplications;
   final VoidCallback onOpenInterviews;
   final VoidCallback onOpenSelected;
@@ -482,7 +484,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final completion = widget.profileCompletion.clamp(0, 100);
+    final completion = widget.profileCompletion?.clamp(0, 100);
 
     return ListView(
       physics: widget.scrollPhysics,
@@ -687,12 +689,14 @@ class _ProfileHeaderCard extends StatelessWidget {
   final String displayName;
   final String phoneLabel;
   final String locationLabel;
-  final int completion;
+  /// Null hides the completion bar (guests).
+  final int? completion;
   final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final showCompletion = completion != null;
 
     return Container(
       width: double.infinity,
@@ -794,41 +798,43 @@ class _ProfileHeaderCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          const Divider(height: 1, thickness: 1, color: AppColors.hairline),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Profile completion',
+          if (showCompletion) ...[
+            const SizedBox(height: 16),
+            const Divider(height: 1, thickness: 1, color: AppColors.hairline),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Profile completion',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.foreground,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$completion%',
                   style: textTheme.titleSmall?.copyWith(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.foreground,
+                    color: AppColors.greenFg,
                   ),
                 ),
-              ),
-              Text(
-                '$completion%',
-                style: textTheme.titleSmall?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.greenFg,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: completion / 100,
-              minHeight: 8,
-              backgroundColor: AppColors.border,
-              color: AppColors.primary,
+              ],
             ),
-          ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: completion! / 100,
+                minHeight: 8,
+                backgroundColor: AppColors.border,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
         ],
       ),
     );

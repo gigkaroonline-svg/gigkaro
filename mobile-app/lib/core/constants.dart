@@ -2,8 +2,7 @@
 
 /// Shared app constants.
 ///
-/// Release builds use HTTPS only. Currently defaulted to QA for Play Store
-/// testing — flip [releaseApiBaseUrl] to [productionApiBaseUrl] when going live.
+/// Release builds use HTTPS only ([productionApiBaseUrl]).
 /// Debug/profile can override for local backends with:
 /// `--dart-define=API_BASE_URL=http://YOUR_LAN_IP:5050/api`
 class AppConstants {
@@ -22,11 +21,10 @@ class AppConstants {
     defaultValue: '',
   );
 
-  static const String qaApiBaseUrl = 'https://api-qa.gigkaro.in/api';
   static const String productionApiBaseUrl = 'https://api.gigkaro.in/api';
 
-  /// Play Store / release target. Switch to [productionApiBaseUrl] after QA.
-  static const String releaseApiBaseUrl = qaApiBaseUrl;
+  /// Play Store / release target.
+  static const String releaseApiBaseUrl = productionApiBaseUrl;
 
   static bool _isHttps(String url) =>
       url.trim().toLowerCase().startsWith('https://');
@@ -35,7 +33,7 @@ class AppConstants {
   static String get apiBaseUrlOverride => _envApiBaseUrl.trim();
 
   /// Prefer dart-define, then local LAN / emulator / loopback, then hosted
-  /// QA (debug/profile). Bootstrap picks the first that answers `/health`.
+  /// production (debug/profile). Bootstrap picks the first that answers `/health`.
   static List<String> get apiBaseUrlCandidates {
     const lan = 'http://10.10.15.39:5050/api';
     const androidEmulator = 'http://10.0.2.2:5050/api';
@@ -51,17 +49,17 @@ class AppConstants {
       return const [releaseApiBaseUrl];
     }
 
-    // Debug/profile: try local backends before hosted QA.
+    // Debug/profile: try local backends before hosted production.
     if (override.isNotEmpty) {
       return [
         override,
         lan,
         androidEmulator,
         loopback,
-        qaApiBaseUrl,
+        productionApiBaseUrl,
       ];
     }
-    return const [lan, androidEmulator, loopback, qaApiBaseUrl];
+    return const [lan, androidEmulator, loopback, productionApiBaseUrl];
   }
 
   static String get defaultApiBaseUrl => apiBaseUrlCandidates.first;
