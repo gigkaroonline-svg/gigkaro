@@ -161,7 +161,11 @@ function newRow(): BuilderRow {
 export function HospitalitySupportStaffHiringPage() {
   const [rows, setRows] = useState<BuilderRow[]>([newRow()]);
   const [draft, setDraft] = useState<EmployerRequirementDraft | null>(null);
-  const [heroPanel, setHeroPanel] = useState({
+  const [heroPanel, setHeroPanel] = useState<{
+    department: string;
+    location: string;
+    headcount: string;
+  }>({
     department: hospitalityDepartmentOptions[0],
     location: "",
     headcount: "",
