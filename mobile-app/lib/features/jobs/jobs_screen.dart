@@ -42,6 +42,8 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
   bool _jobsListRetrying = false;
   /// After Try again, don't keep full card skeletons for a long Dio hang.
   bool _shortRetrySkeletonOnly = false;
+  /// Filter sheet Apply — show list skeleton until the catalog settles.
+  bool _filterApplying = false;
 
   @override
   void initState() {
@@ -619,6 +621,8 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                             child: FilledButton(
                               onPressed: () {
                                 Navigator.pop(ctx);
+                                setState(() => _filterApplying = true);
+                                _scrollJobsToTop();
                                 ref
                                     .read(jobsListPageProvider.notifier)
                                     .reset();
@@ -645,6 +649,17 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
                                         clearShift: draftShift == null,
                                       ),
                                     );
+                                // Instant cache hits never re-emit loading —
+                                // clear the flag on the next frame if settled.
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (!mounted || !_filterApplying) return;
+                                  final catalog =
+                                      ref.read(jobsCatalogProvider);
+                                  if (!catalog.isLoading) {
+                                    setState(() => _filterApplying = false);
+                                  }
+                                });
                               },
                               child: const Text('Apply filters'),
                             ),
@@ -917,6 +932,13 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
       }
     });
 
+    ref.listen(jobsCatalogProvider, (prev, next) {
+      if (!_filterApplying) return;
+      if (!next.isLoading && (next.hasValue || next.hasError)) {
+        setState(() => _filterApplying = false);
+      }
+    });
+
     final inlineError =
         jobsAsync.hasError && !_isNetworkFailure(jobsAsync.error)
             ? _jobsErrorMessage(jobsAsync.error!)
@@ -924,7 +946,9 @@ class _JobsScreenState extends ConsumerState<JobsScreen> {
 
     final pagingBusy = jobsAsync.isLoading || jobsAsync.isRefreshing;
     // Retry: brief card skeletons only. Normal first loads still use provider loading.
+    // Filter Apply forces skeleton even while jobsProvider keeps prior AsyncData.
     final showListSkeleton = _jobsListRetrying ||
+        _filterApplying ||
         (pagingBusy && !_shortRetrySkeletonOnly && !knownOffline);
     final showOffline = !showListSkeleton &&
         !jobsAsync.hasValue &&
