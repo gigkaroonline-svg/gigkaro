@@ -34,6 +34,13 @@ import {
   syncPartnerSheet,
 } from "../controllers/partnerController.js";
 import {
+  createOutputSheet,
+  deleteOutputSheet,
+  listOutputSheets,
+  patchOutputSheet,
+  pushOutputSheetHandler,
+} from "../controllers/outputSheetController.js";
+import {
   createAdminBlog,
   deleteAdminBlog,
   listAdminBlogs,
@@ -79,6 +86,11 @@ adminRouter.post("/partner-sheets", createPartnerSheet);
 adminRouter.patch("/partner-sheets/:id", patchPartnerSheet);
 adminRouter.delete("/partner-sheets/:id", deletePartnerSheet);
 adminRouter.post("/partner-sheets/:id/sync", syncPartnerSheet);
+adminRouter.get("/output-sheets", listOutputSheets);
+adminRouter.post("/output-sheets", createOutputSheet);
+adminRouter.patch("/output-sheets/:id", patchOutputSheet);
+adminRouter.delete("/output-sheets/:id", deleteOutputSheet);
+adminRouter.post("/output-sheets/:id/push", pushOutputSheetHandler);
 adminRouter.patch("/applications/:id/partner", patchApplicationLocality);
 adminRouter.post("/applications/:id/partner/reassign", reassignApplicationPartnerCheck);
 adminRouter.post("/partner/reassign", reassignPartnerLeadCheck);

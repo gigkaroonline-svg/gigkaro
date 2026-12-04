@@ -21,7 +21,7 @@ export function sheetErrorMessage(message: string) {
       : "Google Sheets is turned off for this Google project. Enable it, wait a minute, then sync again.";
   }
   if (/permission|forbidden|403/i.test(text)) {
-    return "This account cannot open that sheet. Share it with the storage service account as a viewer.";
+    return "This account cannot open that sheet. Share it with the storage service account (viewer for partner sheets, editor for output sheets).";
   }
   if (/unable to parse range|not found/i.test(text) && /tab|range/i.test(text)) {
     return "That tab was not found. Check the tab name.";
@@ -42,7 +42,7 @@ async function googleToken() {
   const payload = base64url(
     JSON.stringify({
       iss: env.gcsClientEmail,
-      scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+      scope: "https://www.googleapis.com/auth/spreadsheets",
       aud: "https://oauth2.googleapis.com/token",
       iat: now,
       exp: now + 3600,
@@ -87,4 +87,71 @@ export async function readSheet(spreadsheetId: string, tab: string) {
     throw new Error(sheetErrorMessage(data.error?.message || "Could not read that sheet."));
   }
   return data.values || [];
+}
+
+export async function appendSheetRows(
+  spreadsheetId: string,
+  tab: string,
+  rows: string[][],
+) {
+  if (!rows.length) return 0;
+  const token = await googleToken();
+  const safeTab = tab.replace(/'/g, "''");
+  const range = encodeURIComponent(`'${safeTab}'!A:ZZ`);
+  const response = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ values: rows }),
+    },
+  );
+  const data = (await response.json().catch(() => ({}))) as {
+    updates?: { updatedRows?: number };
+    error?: { message?: string };
+  };
+  if (!response.ok) {
+    throw new Error(sheetErrorMessage(data.error?.message || "Could not write to that sheet."));
+  }
+  return data.updates?.updatedRows || rows.length;
+}
+
+export async function writeSheetRange(
+  spreadsheetId: string,
+  tab: string,
+  a1Range: string,
+  rows: string[][],
+) {
+  if (!rows.length) return 0;
+  const token = await googleToken();
+  const safeTab = tab.replace(/'/g, "''");
+  const range = encodeURIComponent(`'${safeTab}'!${a1Range}`);
+  const response = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${range}?valueInputOption=USER_ENTERED`,
+    {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ values: rows }),
+    },
+  );
+  const data = (await response.json().catch(() => ({}))) as {
+    updatedRows?: number;
+    error?: { message?: string };
+  };
+  if (!response.ok) {
+    throw new Error(sheetErrorMessage(data.error?.message || "Could not write to that sheet."));
+  }
+  return data.updatedRows || rows.length;
+}
+
+/** Force a fresh Google token after scope/credential changes. */
+export function clearSheetsTokenCache() {
+  cachedToken = "";
+  cachedUntil = 0;
 }

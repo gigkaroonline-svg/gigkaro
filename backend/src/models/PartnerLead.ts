@@ -11,6 +11,8 @@ const partnerLeadSchema = new Schema(
     clientName: { type: String, required: true },
     city: { type: String, default: "" },
     locality: { type: String, default: "" },
+    recruiterName: { type: String, default: "" },
+    recruiterKey: { type: String, default: "", index: true },
     status: {
       type: String,
       enum: ["queued", "needs_locality", "waiting", "unique", "not_unique", "failed"],

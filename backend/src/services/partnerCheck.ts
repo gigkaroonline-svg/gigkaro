@@ -69,6 +69,95 @@ async function mirrorLead(lead: PartnerLeadDoc) {
   );
 }
 
+export function normalizeRecruiterKey(value: string) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+async function applyLeadMeta(
+  lead: PartnerLeadDoc,
+  input: {
+    applicationId?: { toString(): string };
+    name: string;
+    companyKey: string;
+    city: string;
+    locality: string;
+    recruiterName: string;
+    recruiterKey: string;
+    syncRecruiter?: boolean;
+    status?: LeadStatus;
+    lastError?: string;
+    priority?: number;
+  },
+) {
+  let dirty = false;
+  if (input.name && lead.name !== input.name) {
+    lead.name = input.name;
+    dirty = true;
+  }
+  if (input.companyKey && lead.companyKey !== input.companyKey) {
+    lead.companyKey = input.companyKey;
+    dirty = true;
+  }
+  if (input.city && lead.city !== input.city) {
+    lead.city = input.city;
+    dirty = true;
+  }
+  if (input.locality && lead.locality !== input.locality) {
+    lead.locality = input.locality;
+    dirty = true;
+  }
+  if (input.syncRecruiter) {
+    if (lead.recruiterName !== input.recruiterName || lead.recruiterKey !== input.recruiterKey) {
+      lead.recruiterName = input.recruiterName;
+      lead.recruiterKey = input.recruiterKey;
+      dirty = true;
+    }
+  } else if (
+    input.recruiterName &&
+    (lead.recruiterName !== input.recruiterName || lead.recruiterKey !== input.recruiterKey)
+  ) {
+    lead.recruiterName = input.recruiterName;
+    lead.recruiterKey = input.recruiterKey;
+    dirty = true;
+  }
+  if (input.priority && lead.priority !== input.priority) {
+    lead.priority = input.priority;
+    dirty = true;
+  }
+  if (
+    input.status &&
+    lead.status === "failed" &&
+    (input.status === "queued" || input.status === "needs_locality")
+  ) {
+    lead.status = input.status;
+    lead.attempts = 0;
+    lead.partnerStatus = "";
+    lead.lastError = input.lastError || "";
+    lead.set("nextCheckAt", null);
+    dirty = true;
+  } else if (
+    input.lastError !== undefined &&
+    lead.status === "needs_locality" &&
+    lead.lastError !== input.lastError
+  ) {
+    lead.lastError = input.lastError || "";
+    dirty = true;
+  }
+  if (dirty) await lead.save();
+  if (input.applicationId) {
+    await PartnerLead.updateOne(
+      { _id: lead._id },
+      { $addToSet: { applicationIds: input.applicationId } },
+    );
+    lead.applicationIds = [...(lead.applicationIds || []), input.applicationId as never];
+  }
+  await mirrorLead(lead);
+  return lead;
+}
+
 async function rememberLead(input: {
   source: "gigkaro" | "gsheet";
   sourceRef: string;
@@ -79,34 +168,84 @@ async function rememberLead(input: {
   clientName: string;
   city: string;
   locality: string;
+  recruiterName?: string;
   status: LeadStatus;
   lastError?: string;
   priority?: number;
 }) {
   const since = new Date(Date.now() - 60 * DAY_MS);
-  const existing = await PartnerLead.findOne({
+  const recruiterName = String(input.recruiterName || "").trim();
+  const recruiterKey = normalizeRecruiterKey(recruiterName);
+  const meta = {
+    applicationId: input.applicationId,
+    name: input.name,
+    companyKey: input.companyKey,
+    city: input.city,
+    locality: input.locality,
+    recruiterName,
+    recruiterKey,
+    syncRecruiter: input.source === "gsheet",
+    status: input.status,
+    lastError: input.lastError,
+    priority: input.priority,
+  };
+
+  // Exact sheet/gigkaro row key — always keep a document for this sourceRef.
+  let lead = await PartnerLead.findOne({ source: input.source, sourceRef: input.sourceRef });
+  if (lead) return applyLeadMeta(lead, meta);
+
+  const sibling = await PartnerLead.findOne({
     phone: input.phone,
     clientName: input.clientName,
     createdAt: { $gte: since },
     status: { $ne: "failed" },
   }).sort({ createdAt: -1 });
-  if (existing) {
-    if (input.priority && existing.priority !== input.priority) {
-      existing.priority = input.priority;
-      await existing.save();
-    }
-    if (input.applicationId) {
-      await PartnerLead.updateOne(
-        { _id: existing._id },
-        { $addToSet: { applicationIds: input.applicationId } },
-      );
-      existing.applicationIds = [...(existing.applicationIds || []), input.applicationId as never];
-    }
-    await mirrorLead(existing);
-    return existing;
+
+  // GigKaro applications share one same-source lead per phone+company so Vahan is not re-run.
+  if (sibling && input.source === "gigkaro" && sibling.source === "gigkaro") {
+    return applyLeadMeta(sibling, meta);
   }
+
+  // Keep a distinct source+sourceRef document. Copy settled/in-flight sibling results
+  // so we do not submit the same rider twice across GigKaro vs sheet.
+  let status: LeadStatus = input.status;
+  let partnerStatus = "";
+  let lastError = input.lastError || "";
+  let attempts = 0;
+  let recommendationHistoryId = "";
+  let scheduledInterviewId = "";
+  let partnerUserId = "";
+  let nextCheckAt: Date | undefined;
+  let checkedAt: Date | undefined;
+  if (sibling) {
+    if (sibling.status === "unique" || sibling.status === "not_unique") {
+      status = sibling.status;
+      partnerStatus = sibling.partnerStatus || "";
+      checkedAt = sibling.checkedAt || undefined;
+      lastError = "";
+    } else if (sibling.status === "waiting") {
+      status = "waiting";
+      partnerStatus = sibling.partnerStatus || "";
+      recommendationHistoryId = sibling.recommendationHistoryId || "";
+      scheduledInterviewId = sibling.scheduledInterviewId || "";
+      partnerUserId = sibling.partnerUserId || "";
+      attempts = sibling.attempts || 0;
+      nextCheckAt = sibling.nextCheckAt || undefined;
+      checkedAt = sibling.checkedAt || undefined;
+      lastError = sibling.lastError || "";
+    } else if (sibling.status === "queued") {
+      // Defer behind the older queued sibling; submitLead also guards against doubles.
+      status = "queued";
+      nextCheckAt = sibling.nextCheckAt || new Date(Date.now() + WAIT_MS);
+      lastError = "";
+    } else if (sibling.status === "needs_locality" && !input.city) {
+      status = "needs_locality";
+      lastError = sibling.lastError || lastError;
+    }
+  }
+
   try {
-    const lead = await PartnerLead.create({
+    lead = await PartnerLead.create({
       source: input.source,
       sourceRef: input.sourceRef,
       applicationIds: input.applicationId ? [input.applicationId] : [],
@@ -116,9 +255,18 @@ async function rememberLead(input: {
       clientName: input.clientName,
       city: input.city,
       locality: input.locality,
-      status: input.status,
-      lastError: input.lastError || "",
+      recruiterName,
+      recruiterKey,
+      status,
+      partnerStatus,
+      recommendationHistoryId,
+      scheduledInterviewId,
+      partnerUserId,
+      lastError,
+      attempts,
       priority: input.priority || 1,
+      nextCheckAt,
+      checkedAt,
     });
     await mirrorLead(lead);
     return lead;
@@ -126,14 +274,8 @@ async function rememberLead(input: {
     const code = err && typeof err === "object" && "code" in err ? (err as { code?: number }).code : 0;
     if (code !== 11000) throw err;
     const saved = await PartnerLead.findOne({ source: input.source, sourceRef: input.sourceRef });
-    if (saved && input.applicationId) {
-      await PartnerLead.updateOne(
-        { _id: saved._id },
-        { $addToSet: { applicationIds: input.applicationId } },
-      );
-      await mirrorLead(saved);
-    }
-    return saved;
+    if (!saved) return null;
+    return applyLeadMeta(saved, meta);
   }
 }
 
@@ -219,6 +361,48 @@ async function resolveLocality(lead: PartnerLeadDoc) {
 async function submitLead(lead: PartnerLeadDoc) {
   const ready = await resolveLocality(lead);
   if (!ready || lead.status === "needs_locality") return;
+
+  const since = new Date(Date.now() - 60 * DAY_MS);
+  const peer = await PartnerLead.findOne({
+    _id: { $ne: lead._id },
+    phone: lead.phone,
+    clientName: lead.clientName,
+    createdAt: { $gte: since },
+    status: { $in: ["queued", "waiting", "unique", "not_unique"] },
+  }).sort({ createdAt: 1 });
+  if (peer) {
+    if (peer.status === "unique" || peer.status === "not_unique") {
+      lead.status = peer.status;
+      lead.partnerStatus = peer.partnerStatus || "";
+      lead.lastError = "";
+      lead.checkedAt = peer.checkedAt || new Date();
+      lead.set("nextCheckAt", null);
+      await lead.save();
+      await mirrorLead(lead);
+      return;
+    }
+    if (peer.status === "waiting") {
+      lead.status = "waiting";
+      lead.partnerStatus = peer.partnerStatus || "";
+      lead.recommendationHistoryId = peer.recommendationHistoryId || "";
+      lead.scheduledInterviewId = peer.scheduledInterviewId || "";
+      lead.partnerUserId = peer.partnerUserId || "";
+      lead.attempts = peer.attempts || 0;
+      lead.checkedAt = peer.checkedAt || lead.checkedAt;
+      lead.nextCheckAt = peer.nextCheckAt || new Date(Date.now() + WAIT_MS);
+      lead.lastError = peer.lastError || "";
+      await lead.save();
+      await mirrorLead(lead);
+      return;
+    }
+    // Older queued peer owns the submit — retry after it moves to waiting/settled.
+    if (peer.createdAt && lead.createdAt && peer.createdAt <= lead.createdAt) {
+      lead.nextCheckAt = peer.nextCheckAt || new Date(Date.now() + WAIT_MS);
+      await lead.save();
+      return;
+    }
+  }
+
   const result = await submitReferral({
     name: lead.name || "Rider",
     phone: lead.phone,
@@ -396,6 +580,11 @@ export async function syncSheetSource(id: string) {
       matchedPhones.add(phone);
       const cityName = cell(row, headers, source.columns?.city || "City");
       const city = vahanCityName(cityName);
+      const recruiterName = cell(
+        row,
+        headers,
+        source.columns?.recruiter || "Recruiter",
+      );
       for (const [index, clientName] of targets.entries()) {
         const saved = await rememberLead({
           source: "gsheet",
@@ -406,6 +595,7 @@ export async function syncSheetSource(id: string) {
           clientName,
           city: city || "",
           locality: cell(row, headers, source.columns?.locality || "Locality"),
+          recruiterName,
           status: city ? "queued" : "needs_locality",
           lastError: city ? "" : `City "${cityName}" is not in the partner city list.`,
           priority: index + 1,
@@ -413,13 +603,13 @@ export async function syncSheetSource(id: string) {
         if (saved) added += 1;
       }
     }
-    if (useFilter) {
+    if (useFilter && matchedPhones.size) {
       await PartnerLead.deleteMany({
         source: "gsheet",
         sourceRef: {
           $regex: `^${escapeRegex(source.spreadsheetId)}:${escapeRegex(source.tab)}:`,
         },
-        ...(matchedPhones.size ? { phone: { $nin: [...matchedPhones] } } : {}),
+        phone: { $nin: [...matchedPhones] },
       });
     }
     source.rowsSeen = Math.max(0, rows.length - 1);
@@ -542,7 +732,10 @@ async function queueReassignedLead(input: {
   clientName: string;
   city: string;
   locality: string;
+  recruiterName?: string;
 }) {
+  const recruiterName = String(input.recruiterName || "").trim();
+  const recruiterKey = normalizeRecruiterKey(recruiterName);
   let lead = await PartnerLead.findOne({
     source: input.source,
     sourceRef: input.sourceRef,
@@ -563,6 +756,10 @@ async function queueReassignedLead(input: {
     if (input.locality) lead.locality = input.locality;
     lead.name = input.name || lead.name;
     lead.phone = input.phone;
+    if (input.source === "gsheet") {
+      lead.recruiterName = recruiterName;
+      lead.recruiterKey = recruiterKey;
+    }
     lead.status = lead.city ? "queued" : "needs_locality";
     lead.lastError = lead.city
       ? ""
@@ -598,6 +795,7 @@ async function queueReassignedLead(input: {
     clientName: input.clientName,
     city: input.city,
     locality: input.locality,
+    recruiterName,
     status: input.city ? "queued" : "needs_locality",
     lastError: input.city ? "" : "Choose a partner city before this rider can be checked.",
     priority: 1,
@@ -706,6 +904,7 @@ export async function reassignSheetPartner(
     clientName,
     city,
     locality,
+    recruiterName: prior.recruiterName || "",
   });
 }
 

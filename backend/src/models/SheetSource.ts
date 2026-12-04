@@ -11,6 +11,7 @@ const sheetSourceSchema = new Schema(
       city: { type: String, default: "City" },
       company: { type: String, default: "Company" },
       locality: { type: String, default: "Locality" },
+      recruiter: { type: String, default: "Recruiter" },
     },
     matchColumn: { type: String, default: "" },
     matchValues: { type: [String], default: [] },

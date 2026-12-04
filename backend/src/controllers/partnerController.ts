@@ -26,6 +26,7 @@ function serializeSheet(source: {
     city?: string;
     company?: string;
     locality?: string;
+    recruiter?: string;
   } | null;
   matchColumn?: string;
   matchValues?: string[];
@@ -46,6 +47,7 @@ function serializeSheet(source: {
       city: source.columns?.city || "City",
       company: source.columns?.company || "Company",
       locality: source.columns?.locality || "Locality",
+      recruiter: source.columns?.recruiter || "Recruiter",
     },
     matchColumn: source.matchColumn || "",
     matchValues: (source.matchValues || []).filter(Boolean),
@@ -69,6 +71,7 @@ const sheetObject = z.object({
       city: z.string().trim().min(1).max(80).optional(),
       company: z.string().trim().min(1).max(80).optional(),
       locality: z.string().trim().min(1).max(80).optional(),
+      recruiter: z.string().trim().min(1).max(80).optional(),
     })
     .optional(),
   matchColumn: z.string().trim().max(80).optional(),
@@ -213,6 +216,7 @@ export async function listCombinedApplications(
       city: string;
       locality: string;
       jobTitle: string;
+      recruiterName?: string;
       partnerStatus: string;
       detail: string;
       checks: { company: string; priority: number; status: string; detail: string }[];
@@ -271,6 +275,8 @@ export async function listCombinedApplications(
         city: first.city || "",
         locality: first.locality || "",
         jobTitle: "",
+        recruiterName:
+          ordered.find((lead) => lead.recruiterName)?.recruiterName || first.recruiterName || "",
         partnerStatus: "",
         detail: "",
         checks: ordered.map((lead) => ({
@@ -351,6 +357,12 @@ export async function deletePartnerSheet(req: AuthRequest, res: Response, next: 
       res.status(404).json({ error: "Sheet not found." });
       return;
     }
+    const escapedId = source.spreadsheetId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escapedTab = source.tab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await PartnerLead.deleteMany({
+      source: "gsheet",
+      sourceRef: { $regex: `^${escapedId}:${escapedTab}:` },
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);

@@ -164,7 +164,11 @@ function newRow(): BuilderRow {
 export function FieldSalesExecutiveHiringPage() {
   const [rows, setRows] = useState<BuilderRow[]>([newRow()]);
   const [draft, setDraft] = useState<EmployerRequirementDraft | null>(null);
-  const [heroPanel, setHeroPanel] = useState({
+  const [heroPanel, setHeroPanel] = useState<{
+    territory: string;
+    role: string;
+    headcount: string;
+  }>({
     territory: "",
     role: fieldSalesRoleOptions[0],
     headcount: "",
