@@ -164,7 +164,11 @@ function newRow(): BuilderRow {
 export function StorePromoterHiringPage() {
   const [rows, setRows] = useState<BuilderRow[]>([newRow()]);
   const [draft, setDraft] = useState<EmployerRequirementDraft | null>(null);
-  const [heroPanel, setHeroPanel] = useState({
+  const [heroPanel, setHeroPanel] = useState<{
+    productCategory: string;
+    storeArea: string;
+    headcount: string;
+  }>({
     productCategory: storePromoterCategoryOptions[0],
     storeArea: "",
     headcount: "",

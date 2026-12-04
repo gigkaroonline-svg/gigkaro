@@ -163,7 +163,11 @@ function newRow(): BuilderRow {
 export function RetailMerchandiserHiringPage() {
   const [rows, setRows] = useState<BuilderRow[]>([newRow()]);
   const [draft, setDraft] = useState<EmployerRequirementDraft | null>(null);
-  const [heroPanel, setHeroPanel] = useState({
+  const [heroPanel, setHeroPanel] = useState<{
+    storeCluster: string;
+    role: string;
+    headcount: string;
+  }>({
     storeCluster: "",
     role: retailMerchandiserRoleOptions[0],
     headcount: "",

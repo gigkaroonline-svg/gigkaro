@@ -159,7 +159,11 @@ function newRow(): BuilderRow {
 export function QsrStaffingPage() {
   const [rows, setRows] = useState<BuilderRow[]>([newRow()]);
   const [draft, setDraft] = useState<EmployerRequirementDraft | null>(null);
-  const [outletPanel, setOutletPanel] = useState({
+  const [outletPanel, setOutletPanel] = useState<{
+    outletLocation: string;
+    role: string;
+    headcount: string;
+  }>({
     outletLocation: "",
     role: qsrRoleOptions[0],
     headcount: "",
