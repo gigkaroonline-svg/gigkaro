@@ -410,13 +410,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
 
-    // First-time users must complete basic profile. Returning users (same
-    // phone, details already on server after OTP) go straight to Home.
-    if (!ref.read(authProvider).hasBasicProfile) {
-      context.go('/complete-profile?from=auth');
-      return;
-    }
-
+    // Browse immediately after signup. Personal information is collected
+    // only when the user applies (or opens it from Profile).
     context.go('/home');
   }
 

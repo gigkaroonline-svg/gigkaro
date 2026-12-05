@@ -1,13 +1,20 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/gigkaro_logo.dart';
 
-class AboutScreen extends StatelessWidget {
+class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
 
-  static const _versionLabel = 'v1.0.0';
+  @override
+  State<AboutScreen> createState() => _AboutScreenState();
+}
+
+class _AboutScreenState extends State<AboutScreen> {
+  late final Future<PackageInfo> _packageInfoFuture =
+      PackageInfo.fromPlatform();
 
   @override
   Widget build(BuildContext context) {
@@ -188,7 +195,16 @@ class AboutScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 22),
-          const _VersionBanner(version: _versionLabel),
+          FutureBuilder<PackageInfo>(
+            future: _packageInfoFuture,
+            builder: (context, snapshot) {
+              final info = snapshot.data;
+              final version = info == null
+                  ? '…'
+                  : 'v${info.version} (${info.buildNumber})';
+              return _VersionBanner(version: version);
+            },
+          ),
           const SizedBox(height: 18),
           Text(
             'Made with ❤️ by the ${AppConstants.appName} Team',

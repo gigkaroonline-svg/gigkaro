@@ -40,6 +40,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
   late final bool _openedFromAuth;
   late final bool _openedFromApply;
   late final bool _firstTimeCompletion;
+  /// Job slug/id when opened from Apply — used to open Apply after save.
+  String? _applyJobKey;
   bool _routeFlagsReady = false;
 
   /// Local-part@domain.tld — rejects spaces and incomplete domains.
@@ -85,6 +87,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
     _openedAsEdit = query['edit'] == '1';
     _openedFromAuth = query['from'] == 'auth';
     _openedFromApply = query['from'] == 'apply';
+    final jobKey = (query['job'] ?? '').trim();
+    _applyJobKey = jobKey.isNotEmpty ? jobKey : null;
     // Capture once: after Save, auth.hasBasicProfile flips true and
     // must not turn this visit into the Edit Profile experience.
     _firstTimeCompletion =
@@ -191,15 +195,30 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
   }
 
   /// First-time completion → Home. Edit Profile → Profile. Never reopen Login.
-  /// Apply caller → pop so job detail can open Apply.
+  /// Apply + saved → open Apply directly. Apply + cancel → pop false.
   void _leave({bool saved = false}) {
     if (_saving && !saved) return;
     if (!mounted) return;
 
-    // Job Apply pushed this screen — always return a result so Apply can open.
+    // Saved from Apply with a job key → go straight to Apply (no pop chain).
+    if (_openedFromApply && saved) {
+      final jobKey = _applyJobKey?.trim() ?? '';
+      if (jobKey.isNotEmpty) {
+        context.pushReplacement('/apply/$jobKey');
+        return;
+      }
+      if (context.canPop()) {
+        context.pop(true);
+      } else {
+        context.go('/home');
+      }
+      return;
+    }
+
+    // Back / skip while applying — tell job detail not to open Apply.
     if (_openedFromApply) {
       if (context.canPop()) {
-        context.pop(saved);
+        context.pop(false);
       } else {
         context.go('/home');
       }
@@ -278,8 +297,12 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
     final mobile = auth.mobile ?? '';
     // Use the visit mode frozen at open — never switch to Edit mid-flow.
     final showAsEdit = _routeFlagsReady && _openedAsEdit;
-    final showAsFirstTime =
-        !_routeFlagsReady || _firstTimeCompletion || _openedFromAuth;
+    final showAsApply = _routeFlagsReady && _openedFromApply;
+    final showAsFirstTime = !_routeFlagsReady ||
+        ((_firstTimeCompletion || _openedFromAuth) && !showAsApply);
+    final titleLabel = (showAsEdit || showAsApply)
+        ? 'Personal Information'
+        : 'Complete your profile';
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -292,7 +315,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
           onPressed: _saving ? null : _skipForLater,
         ),
         title: Text(
-          showAsEdit ? 'Personal Information' : 'Complete your profile',
+          titleLabel,
           style: textTheme.titleLarge?.copyWith(
             fontSize: 20,
             fontWeight: FontWeight.w700,
@@ -307,7 +330,17 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
-            if (showAsFirstTime) ...[
+            if (showAsApply) ...[
+              Text(
+                'Fill in your personal details to continue applying. Location and other preferences are optional.',
+                style: textTheme.bodyMedium?.copyWith(
+                  fontSize: 14,
+                  height: 1.5,
+                  color: AppColors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 18),
+            ] else if (showAsFirstTime) ...[
               Text(
                 'Tell us once. Apply faster next time.',
                 style: textTheme.bodyMedium?.copyWith(
@@ -522,7 +555,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                         ),
                       )
                     : Text(
-                        'Save',
+                        showAsApply ? 'Save & continue' : 'Save',
                         style: textTheme.titleSmall?.copyWith(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -531,7 +564,8 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                       ),
               ),
             ),
-            if (showAsFirstTime) ...[
+            // Skip is only for optional first-time browse — not when applying.
+            if (showAsFirstTime && !showAsApply) ...[
               const SizedBox(height: 12),
               TextButton(
                 onPressed: _saving ? null : _skipForLater,
