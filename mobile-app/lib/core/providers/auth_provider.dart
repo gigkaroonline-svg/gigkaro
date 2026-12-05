@@ -64,8 +64,8 @@ class AuthState {
     return userName.length >= 2 || applicantName.length >= 2;
   }
 
-  /// True when Complete Profile basics are already on the server user
-  /// (looked up by phone on OTP verify). Does not require pincode/licence.
+  /// Personal Information complete (name/gender/DOB/bike/PAN/joining).
+  /// Used as the only apply gate — not location, categories, or work prefs.
   bool get hasBasicProfile {
     if (!signedIn) return false;
     final u = user;
@@ -607,7 +607,48 @@ class AuthNotifier extends Notifier<AuthState> {
         final userMap = await api
             .updateMyProfile(patch)
             .timeout(const Duration(seconds: 8));
-        final user = AuthUser.fromJson(userMap, applicant: nextApplicant);
+        final synced =
+            AuthUser.fromJson(userMap, applicant: nextApplicant);
+        final mergedPrefs = synced.preferences.copyWith(
+          pincode: _preferFilled(
+            synced.preferences.pincode,
+            nextDraft.pincode,
+          ),
+          city: _preferFilled(synced.preferences.city, nextDraft.city),
+          category: _preferFilled(
+            synced.preferences.category,
+            nextDraft.category,
+          ),
+          radius: _preferFilled(
+            synced.preferences.radius,
+            nextDraft.radius,
+          ),
+          employmentType: _preferFilled(
+            synced.preferences.employmentType,
+            nextDraft.employmentType,
+          ),
+          shift: _preferFilled(
+            synced.preferences.shift,
+            nextDraft.shift,
+          ),
+          vehicle: _preferFilled(
+            synced.preferences.vehicle,
+            nextDraft.vehicle,
+          ),
+          licence: _preferFilled(
+            synced.preferences.licence,
+            nextDraft.licence,
+          ),
+          gender: _preferFilled(
+            synced.preferences.gender,
+            nextDraft.gender,
+          ),
+          dob: _preferFilled(synced.preferences.dob, nextDraft.dob),
+        );
+        final user = synced.copyWith(
+          preferences: mergedPrefs,
+          applicant: nextApplicant,
+        );
         await cache.writeCachedUser(user);
         if (state.signedIn) {
           state = state.copyWith(
@@ -641,14 +682,8 @@ class AuthNotifier extends Notifier<AuthState> {
       vehicle = 'Bike required';
     }
 
-    var city = state.preferences.city.trim();
-    try {
-      final hit = await api.fetchLocationByPincode(next.pincode.trim());
-      final resolved = hit?.city.trim() ?? '';
-      if (resolved.isNotEmpty) city = resolved;
-    } catch (_) {
-      // Keep existing city when catalog lookup is offline.
-    }
+    // Do not block Save & continue on pincode lookup — resolve in background.
+    final city = state.preferences.city.trim();
 
     final nextEmail = (email ?? state.user?.email ?? '').trim();
     final nextGender = (gender ?? state.preferences.gender).trim();
@@ -657,7 +692,7 @@ class AuthNotifier extends Notifier<AuthState> {
       pincode: next.pincode.trim(),
       licence: next.hasLicence,
       vehicle: vehicle,
-      city: city.isNotEmpty ? city : state.preferences.city,
+      city: city,
       gender: nextGender,
       dob: nextDob,
     );
@@ -668,31 +703,84 @@ class AuthNotifier extends Notifier<AuthState> {
       preferences: nextPrefs,
       applicant: next,
     );
-    // Apply extras are local-first — persist before server sync so Complete
-    // profile / Apply can continue even when PATCH /profile is unreachable.
+    // Local-first — return immediately so Apply can open; sync in background.
     await cache.writeCachedUser(localUser);
     state = state.copyWith(user: localUser, applicant: next);
 
-    try {
-      final userMap = await api.updateMyProfile({
-        'name': next.name.trim(),
-        'email': nextEmail,
-        'pincode': next.pincode.trim(),
-        'licence': next.hasLicence,
-        if (next.hasBike.trim().isNotEmpty) 'bike': next.hasBike.trim(),
-        if (next.hasPan.trim().isNotEmpty) 'pan': next.hasPan.trim(),
-        if (next.joining.trim().isNotEmpty) 'joining': next.joining.trim(),
-        if (vehicle.trim().isNotEmpty) 'vehicle': vehicle.trim(),
-        if (city.isNotEmpty) 'city': city,
-        if (nextGender.isNotEmpty) 'gender': nextGender,
-        if (nextDob.isNotEmpty) 'dob': nextDob,
-      });
-      final user = AuthUser.fromJson(userMap, applicant: next);
-      await cache.writeCachedUser(user);
-      state = state.copyWith(user: user, applicant: next, apiReachable: true);
-    } catch (_) {
-      // Keep the local profile; do not block Complete profile / Apply.
-    }
+    unawaited(() async {
+      var resolvedCity = city;
+      final pin = next.pincode.trim();
+      if (RegExp(r'^[1-9]\d{5}$').hasMatch(pin) && resolvedCity.isEmpty) {
+        try {
+          final hit = await api
+              .fetchLocationByPincode(pin)
+              .timeout(const Duration(seconds: 3));
+          final resolved = hit?.city.trim() ?? '';
+          if (resolved.isNotEmpty) resolvedCity = resolved;
+        } catch (_) {
+          // Keep existing city when catalog lookup is offline.
+        }
+      }
+
+      try {
+        final userMap = await api
+            .updateMyProfile({
+              'name': next.name.trim(),
+              'email': nextEmail,
+              'pincode': next.pincode.trim(),
+              'licence': next.hasLicence,
+              if (next.hasBike.trim().isNotEmpty) 'bike': next.hasBike.trim(),
+              if (next.hasPan.trim().isNotEmpty) 'pan': next.hasPan.trim(),
+              if (next.joining.trim().isNotEmpty) 'joining': next.joining.trim(),
+              if (vehicle.trim().isNotEmpty) 'vehicle': vehicle.trim(),
+              if (resolvedCity.isNotEmpty) 'city': resolvedCity,
+              if (nextGender.isNotEmpty) 'gender': nextGender,
+              if (nextDob.isNotEmpty) 'dob': nextDob,
+            })
+            .timeout(const Duration(seconds: 8));
+        if (!state.signedIn) return;
+        final synced = AuthUser.fromJson(userMap, applicant: next);
+        // Never let an incomplete API profile wipe gender/DOB (or other
+        // fields) that were just saved locally — that re-opens Personal Info.
+        final mergedPrefs = synced.preferences.copyWith(
+          pincode: _preferFilled(
+            synced.preferences.pincode,
+            nextPrefs.pincode,
+          ),
+          city: _preferFilled(
+            synced.preferences.city,
+            resolvedCity.isNotEmpty ? resolvedCity : nextPrefs.city,
+          ),
+          vehicle: _preferFilled(
+            synced.preferences.vehicle,
+            nextPrefs.vehicle,
+          ),
+          licence: _preferFilled(
+            synced.preferences.licence,
+            nextPrefs.licence,
+          ),
+          gender: _preferFilled(synced.preferences.gender, nextGender),
+          dob: _preferFilled(synced.preferences.dob, nextDob),
+        );
+        final user = synced.copyWith(
+          name: _preferFilled(synced.name, next.name.trim()),
+          email: _preferFilled(synced.email, nextEmail),
+          preferences: mergedPrefs,
+          applicant: next,
+        );
+        await cache.writeCachedUser(user);
+        if (!state.signedIn) return;
+        state = state.copyWith(user: user, applicant: next, apiReachable: true);
+      } catch (_) {
+        // Keep the local profile; do not block Complete profile / Apply.
+      }
+    }());
+  }
+
+  /// Prefer [primary] when non-empty; otherwise keep [fallback].
+  static String _preferFilled(String primary, String fallback) {
+    final p = primary.trim();
+    return p.isNotEmpty ? p : fallback.trim();
   }
 
   Future<void> saveSettings({
