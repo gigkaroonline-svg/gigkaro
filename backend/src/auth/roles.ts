@@ -17,3 +17,23 @@ export function isStaffRole(role: string | undefined | null): role is StaffRole 
 }
 
 export const recruiterStatuses = ["Applied", "Contacted", "Interview"] as const;
+
+/** Outreach statuses for sheet rows on All applications. */
+export const sheetFollowUpStatuses = [
+  "Applied",
+  "Contacted",
+  "Selected",
+  "Rejected",
+  "RNR",
+  "No Bike",
+  "No Pancard",
+  "Interested",
+  "Callback",
+  "Switch off",
+  "Out of Service",
+  "Busy",
+  "Location Issue",
+  "Other",
+] as const;
+
+export type SheetFollowUpStatus = (typeof sheetFollowUpStatuses)[number];

@@ -28,6 +28,7 @@ import {
   listCheckCompanies,
   patchApplicationLocality,
   patchPartnerSheet,
+  patchSheetFollowUp,
   reassignApplicationPartnerCheck,
   reassignPartnerLeadCheck,
   saveCheckCompanies,
@@ -57,6 +58,7 @@ const hiringManagers = requireRole("admin", "hiring_manager");
 adminRouter.get("/applications", applicationStaff, listAdminApplications);
 adminRouter.patch("/applications/:id", applicationStaff, patchAdminApplication);
 adminRouter.get("/all-applications", applicationStaff, listCombinedApplications);
+adminRouter.patch("/all-applications/follow-up", applicationStaff, patchSheetFollowUp);
 adminRouter.get("/staff", hiringManagers, listStaff);
 
 adminRouter.use(requireRole("admin"));
