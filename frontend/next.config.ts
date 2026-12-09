@@ -28,9 +28,8 @@ const config: NextConfig = {
         // dynamic paths must not SSR on Vercel (that 500s); fall back to the
         // static client shells instead — same pattern as blog.
         { source: "/blog/:slug", destination: "/blog/view" },
-        // Unknown / place job paths → static client shell (Vercel SSR 500s otherwise).
-        // Use hard <a> navigations for multi-segment job URLs so App Router soft
-        // nav does not fight this rewrite.
+        // Unknown job paths (not prerendered) → static client shell.
+        // Known place paths are prerendered and served from the filesystem first.
         { source: "/job/:path*", destination: "/job/view" },
         { source: "/locations/:slug/:locality", destination: "/locations/view" },
         { source: "/jobs/:location/:company", destination: "/jobs/" },

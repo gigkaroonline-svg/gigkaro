@@ -65,12 +65,13 @@ for (const job of jobs) {
   updated += 1;
 
   if (job.status === "Active") {
-    void notifyGoogleJobUrl(oldSlug, "URL_DELETED", {
+    const place = {
       showEverywhere: Boolean(job.showEverywhere),
-    });
-    void notifyGoogleJobUrl(nextSlug, "URL_UPDATED", {
-      showEverywhere: Boolean(job.showEverywhere),
-    });
+      city: job.city || "",
+      locality: job.locality || "",
+    };
+    void notifyGoogleJobUrl(oldSlug, "URL_DELETED", place);
+    void notifyGoogleJobUrl(nextSlug, "URL_UPDATED", place);
   }
 }
 

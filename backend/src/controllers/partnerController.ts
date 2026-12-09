@@ -4,6 +4,7 @@ import { Application } from "../models/Application.js";
 import { PartnerCheckSettings } from "../models/PartnerCheckSettings.js";
 import { PartnerLead } from "../models/PartnerLead.js";
 import { SheetSource } from "../models/SheetSource.js";
+import { User } from "../models/User.js";
 import type { AuthRequest } from "../middleware/auth.js";
 import {
   captureSheetBaseline,
@@ -14,6 +15,10 @@ import {
 } from "../services/partnerCheck.js";
 import { sheetsConfigured } from "../services/sheets.js";
 import { VAHAN_CITIES, VAHAN_COMPANIES, vahanClientName } from "../data/vahanClients.js";
+
+function normalizeEmail(value?: string | null) {
+  return String(value || "").trim().toLowerCase();
+}
 
 function serializeSheet(source: {
   _id: { toString(): string };
@@ -26,6 +31,8 @@ function serializeSheet(source: {
     city?: string;
     company?: string;
     locality?: string;
+    recruiter?: string;
+    manager?: string;
   } | null;
   matchColumn?: string;
   matchValues?: string[];
@@ -46,6 +53,8 @@ function serializeSheet(source: {
       city: source.columns?.city || "City",
       company: source.columns?.company || "Company",
       locality: source.columns?.locality || "Locality",
+      recruiter: source.columns?.recruiter || "Recruiter",
+      manager: source.columns?.manager || "Manager email",
     },
     matchColumn: source.matchColumn || "",
     matchValues: (source.matchValues || []).filter(Boolean),
@@ -69,12 +78,32 @@ const sheetObject = z.object({
       city: z.string().trim().min(1).max(80).optional(),
       company: z.string().trim().min(1).max(80).optional(),
       locality: z.string().trim().min(1).max(80).optional(),
+      recruiter: z.string().trim().min(1).max(80).optional(),
+      manager: z.string().trim().min(1).max(80).optional(),
     })
     .optional(),
   matchColumn: z.string().trim().max(80).optional(),
   matchValues: z.array(z.string().trim().min(1).max(80)).max(500).optional(),
   active: z.boolean().optional(),
 });
+
+/** Emails that unlock sheet rows for this staff user (own email + manager email for recruiters). */
+async function sheetManagerEmailsForUser(user: {
+  role?: string;
+  email?: string | null;
+  profile?: { email?: string | null } | null;
+  managerId?: { toString(): string } | null;
+}) {
+  const emails = new Set<string>();
+  const own = normalizeEmail(user.email || user.profile?.email);
+  if (own) emails.add(own);
+  if (user.role === "recruiter" && user.managerId) {
+    const manager = await User.findById(user.managerId).select("email profile.email");
+    const managerEmail = normalizeEmail(manager?.email || manager?.profile?.email);
+    if (managerEmail) emails.add(managerEmail);
+  }
+  return [...emails];
+}
 
 function refineSheetMatch(
   data: { matchColumn?: string; matchValues?: string[] },
@@ -137,9 +166,24 @@ export async function listCombinedApplications(
   try {
     const requestedPage = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-    const source =
-      req.query.source === "gigkaro" || req.query.source === "sheet" ? req.query.source : "";
+    const role = req.user?.role || "";
+    const isAdmin = role === "admin";
+    // Non-admins only see sheet rows whose manager email matches them (or their manager).
+    const source = isAdmin
+      ? req.query.source === "gigkaro" || req.query.source === "sheet"
+        ? req.query.source
+        : ""
+      : "sheet";
     const index: CombinedIndex[] = [];
+
+    let managerKeys: string[] | null = null;
+    if (!isAdmin) {
+      managerKeys = await sheetManagerEmailsForUser(req.user!);
+      if (!managerKeys.length) {
+        res.json({ rows: [], page: 1, limit, total: 0, pages: 1 });
+        return;
+      }
+    }
 
     if (source !== "sheet") {
       const applications = await Application.find().select("createdAt").sort({ createdAt: -1 }).lean();
@@ -153,7 +197,11 @@ export async function listCombinedApplications(
     }
 
     if (source !== "gigkaro") {
-      const sheetLeads = await PartnerLead.find({ source: "gsheet" })
+      const sheetFilter: Record<string, unknown> = { source: "gsheet" };
+      if (managerKeys) {
+        sheetFilter.managerKey = { $in: managerKeys };
+      }
+      const sheetLeads = await PartnerLead.find(sheetFilter)
         .select("sourceRef clientName createdAt")
         .lean();
       const groups = new Map<string, { leadIds: string[]; createdAt: string }>();
@@ -213,6 +261,8 @@ export async function listCombinedApplications(
       city: string;
       locality: string;
       jobTitle: string;
+      recruiterName?: string;
+      managerEmail?: string;
       partnerStatus: string;
       detail: string;
       checks: { company: string; priority: number; status: string; detail: string }[];
@@ -271,6 +321,10 @@ export async function listCombinedApplications(
         city: first.city || "",
         locality: first.locality || "",
         jobTitle: "",
+        recruiterName:
+          ordered.find((lead) => lead.recruiterName)?.recruiterName || first.recruiterName || "",
+        managerEmail:
+          ordered.find((lead) => lead.managerEmail)?.managerEmail || first.managerEmail || "",
         partnerStatus: "",
         detail: "",
         checks: ordered.map((lead) => ({
@@ -351,6 +405,12 @@ export async function deletePartnerSheet(req: AuthRequest, res: Response, next: 
       res.status(404).json({ error: "Sheet not found." });
       return;
     }
+    const escapedId = source.spreadsheetId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const escapedTab = source.tab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await PartnerLead.deleteMany({
+      source: "gsheet",
+      sourceRef: { $regex: `^${escapedId}:${escapedTab}:` },
+    });
     res.json({ ok: true });
   } catch (err) {
     next(err);

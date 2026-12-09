@@ -5,7 +5,7 @@ import {
   jobOverviewContent,
   jobPlaceLabel,
 } from "@/lib/job-copy";
-import { jobCanonicalPath } from "@/lib/job-url";
+import { jobPreferredPath } from "@/lib/job-url";
 import { resolvePostedAt } from "@/lib/posted-at";
 import type { Job } from "@/types";
 
@@ -328,18 +328,15 @@ export function jobDescriptionHtml(job: Job) {
   return parts.join("");
 }
 
-export function jobPageMetadata(
-  job: Job,
-  options?: { placeVariant?: boolean },
-): Metadata {
+export function jobPageMetadata(job: Job): Metadata {
   const place = job.locality || job.city;
   const title = `${job.title} in ${place}`;
   const pay = `₹${Math.round(job.salaryMin / 1000)}k–₹${Math.round(job.salaryMax / 1000)}k`;
   const description = metaDescription(
     `${job.title} at ${job.company} in ${place}${job.city && job.city !== place ? `, ${job.city}` : ""}. ${pay} a month. ${job.description}`,
   );
-  // Always canonicalise to the clean job path (no ?city=&locality=, no seed pincode).
-  const path = jobCanonicalPath(job);
+  // Prefer place-first path when city is known (matches card links + sitemap).
+  const path = jobPreferredPath(job);
   const url = canonicalUrl(path);
   const logo = job.companyLogo ? apiAssetUrl(job.companyLogo) : "";
   const images = logo
@@ -364,9 +361,7 @@ export function jobPageMetadata(
       description,
       images: logo ? [logo] : [ogImage.url],
     },
-    robots: options?.placeVariant
-      ? { index: false, follow: true }
-      : { index: true, follow: true },
+    robots: { index: true, follow: true },
   };
 }
 
@@ -385,7 +380,7 @@ export function jobPostingSchema(job: Job) {
     "@type": "JobPosting",
     title: job.title,
     description: jobDescriptionHtml(job),
-    url: canonicalUrl(jobCanonicalPath(job)),
+    url: canonicalUrl(jobPreferredPath(job)),
     directApply: true,
     datePosted: posted,
     ...(validThrough ? { validThrough } : {}),
