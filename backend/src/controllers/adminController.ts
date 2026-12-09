@@ -9,12 +9,14 @@ import { hashPassword } from "../utils/password.js";
 import { Company } from "../models/Company.js";
 import { Category } from "../models/Category.js";
 import { PartnerLead } from "../models/PartnerLead.js";
+import { SheetSource } from "../models/SheetSource.js";
 import { allocateJobSlug, serializeJob } from "../utils/jobs.js";
 import { uploadCompanyLogo } from "../utils/gcs.js";
 import { locationCatalog } from "../data/taxonomy.js";
 import { getIndiaPincode } from "../utils/indiaPincodes.js";
 import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
 import { notifyNearbyCandidates } from "../services/nearbyJobAlerts.js";
+import { normalizeRecruiterKey } from "../services/partnerCheck.js";
 import type { AuthRequest } from "../middleware/auth.js";
 
 function partnerLeadDetail(lead: {
@@ -332,7 +334,11 @@ export async function createAdminJob(
     void notifyGoogleJobUrl(
       job.slug,
       data.status === "Active" ? "URL_UPDATED" : "URL_DELETED",
-      { showEverywhere: Boolean(job.showEverywhere) },
+      {
+        showEverywhere: Boolean(job.showEverywhere),
+        city: job.city || "",
+        locality: job.locality || "",
+      },
     ).then((result) => {
       void Job.updateOne(
         { _id: job._id },
@@ -473,7 +479,11 @@ export async function patchAdminJob(
     void notifyGoogleJobUrl(
       job.slug,
       parsed.data.status === "Active" ? "URL_UPDATED" : "URL_DELETED",
-      { showEverywhere: Boolean(job.showEverywhere) },
+      {
+        showEverywhere: Boolean(job.showEverywhere),
+        city: job.city || "",
+        locality: job.locality || "",
+      },
     ).then((result) => {
       void Job.updateOne(
         { _id: job._id },
@@ -729,6 +739,69 @@ function assignedRecruiter(value: unknown) {
   };
 }
 
+function sheetLeadGroupKey(sourceRef: string, clientName: string) {
+  const suffix = `:${clientName}`;
+  return sourceRef.endsWith(suffix) ? sourceRef.slice(0, -suffix.length) : sourceRef;
+}
+
+function isoCreatedAt(value: unknown) {
+  return value instanceof Date ? value.toISOString() : "";
+}
+
+function staffDisplayName(user: {
+  name?: string | null;
+  email?: string | null;
+  profile?: { name?: string | null } | null;
+}) {
+  return String(user.name || user.profile?.name || "").trim();
+}
+
+function addStaffMatchKeys(
+  byKey: Map<string, { id: string; name: string; email: string }>,
+  user: {
+    _id: { toString(): string };
+    name?: string | null;
+    email?: string | null;
+    profile?: { name?: string | null } | null;
+  },
+) {
+  const displayName = staffDisplayName(user);
+  const email = String(user.email || "").trim().toLowerCase();
+  const entry = {
+    id: user._id.toString(),
+    name: displayName,
+    email: user.email || "",
+  };
+  for (const value of [displayName, email]) {
+    const key = normalizeRecruiterKey(value);
+    if (key && !byKey.has(key)) byKey.set(key, entry);
+  }
+}
+
+async function recruiterMatchesForStaff(user: {
+  _id: mongoose.Types.ObjectId;
+  role?: string;
+  name?: string | null;
+  email?: string | null;
+  profile?: { name?: string | null } | null;
+}) {
+  const byKey = new Map<string, { id: string; name: string; email: string }>();
+  if (user.role === "recruiter") {
+    addStaffMatchKeys(byKey, user);
+    return byKey;
+  }
+  if (user.role === "hiring_manager") {
+    addStaffMatchKeys(byKey, user);
+    const team = await User.find({ role: "recruiter", managerId: user._id }).select(
+      "name email profile.name",
+    );
+    for (const recruiter of team) {
+      addStaffMatchKeys(byKey, recruiter);
+    }
+  }
+  return byKey;
+}
+
 export async function listAdminApplications(
   req: AuthRequest,
   res: Response,
@@ -738,7 +811,9 @@ export async function listAdminApplications(
     const status = String(req.query.status || "");
     const q = String(req.query.q || "").trim();
     const clauses: Record<string, unknown>[] = [];
-    if (req.user && (req.user.role === "recruiter" || req.user.role === "hiring_manager")) {
+    const role = req.user?.role || "";
+    const includeSheets = role === "recruiter" || role === "hiring_manager";
+    if (req.user && includeSheets) {
       const scope = await applicationScope(req.user);
       if (scope) clauses.push(scope);
     }
@@ -757,24 +832,98 @@ export async function listAdminApplications(
     const filter = clauses.length ? { $and: clauses } : {};
     const requestedPage = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-    const total = await Application.countDocuments(filter);
+
+    type IndexRow =
+      | { kind: "application"; id: string; createdAt: string }
+      | { kind: "sheet"; key: string; leadIds: string[]; createdAt: string; recruiterKey: string };
+
+    const index: IndexRow[] = [];
+    const applicationDocs = await Application.find(filter).select("createdAt").lean();
+    for (const application of applicationDocs) {
+      index.push({
+        kind: "application",
+        id: application._id.toString(),
+        createdAt: isoCreatedAt(application.createdAt),
+      });
+    }
+
+    const recruitersByKey = includeSheets && req.user
+      ? await recruiterMatchesForStaff(req.user)
+      : new Map<string, { id: string; name: string; email: string }>();
+    const recruiterKeys = [...recruitersByKey.keys()];
+    // Sheet leads are labeled Applied in the UI; include them for All and Applied filters.
+    if (includeSheets && recruiterKeys.length && (!status || status === "Applied")) {
+      const sheetFilter: Record<string, unknown> = {
+        source: "gsheet",
+        recruiterKey: { $in: recruiterKeys },
+      };
+      if (q) {
+        sheetFilter.$or = [
+          { name: new RegExp(q, "i") },
+          { phone: new RegExp(q, "i") },
+        ];
+      }
+      const sheetLeads = await PartnerLead.find(sheetFilter)
+        .select("sourceRef clientName createdAt recruiterKey")
+        .lean();
+      const groups = new Map<
+        string,
+        { leadIds: string[]; createdAt: string; recruiterKey: string }
+      >();
+      for (const lead of sheetLeads) {
+        const key = sheetLeadGroupKey(lead.sourceRef, lead.clientName);
+        const createdAt = isoCreatedAt(lead.createdAt);
+        const group = groups.get(key);
+        if (!group) {
+          groups.set(key, {
+            leadIds: [lead._id.toString()],
+            createdAt,
+            recruiterKey: lead.recruiterKey || "",
+          });
+          continue;
+        }
+        group.leadIds.push(lead._id.toString());
+        if (createdAt > group.createdAt) group.createdAt = createdAt;
+      }
+      for (const [key, group] of groups) {
+        index.push({
+          kind: "sheet",
+          key,
+          leadIds: group.leadIds,
+          createdAt: group.createdAt,
+          recruiterKey: group.recruiterKey,
+        });
+      }
+    }
+
+    index.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    const total = index.length;
     const pages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(requestedPage, pages);
-    const apps = await Application.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate("jobId")
-      .populate("userId", "name mobile email role profile")
-      .populate("assignedTo", "name email role");
+    const window = index.slice((page - 1) * limit, page * limit);
+    const applicationIds = window.flatMap((row) =>
+      row.kind === "application" ? [row.id] : [],
+    );
+    const sheetLeadIds = window.flatMap((row) => (row.kind === "sheet" ? row.leadIds : []));
 
-    const applicationIds = apps.map((app) => app._id);
-    const partnerLeads = applicationIds.length
-      ? await PartnerLead.find({
-          source: "gigkaro",
-          applicationIds: { $in: applicationIds },
-        }).sort({ priority: 1 })
-      : [];
+    const [apps, partnerLeads, sheetLeadDocs, sheetSources] = await Promise.all([
+      applicationIds.length
+        ? Application.find({ _id: { $in: applicationIds } })
+            .populate("jobId")
+            .populate("userId", "name mobile email role profile")
+            .populate("assignedTo", "name email role")
+        : [],
+      applicationIds.length
+        ? PartnerLead.find({
+            source: "gigkaro",
+            applicationIds: { $in: applicationIds },
+          }).sort({ priority: 1 })
+        : [],
+      sheetLeadIds.length ? PartnerLead.find({ _id: { $in: sheetLeadIds } }) : [],
+      sheetLeadIds.length ? SheetSource.find().select("name spreadsheetId tab") : [],
+    ]);
+
+    const applicationById = new Map(apps.map((app) => [app._id.toString(), app]));
     const leadsByApplication = new Map<string, typeof partnerLeads>();
     for (const lead of partnerLeads) {
       for (const id of lead.applicationIds || []) {
@@ -784,13 +933,57 @@ export async function listAdminApplications(
         leadsByApplication.set(key, list);
       }
     }
+    const sheetLeadById = new Map(sheetLeadDocs.map((lead) => [lead._id.toString(), lead]));
+    const sheetNameFor = (sourceRef: string) =>
+      sheetSources.find((item) => sourceRef.startsWith(`${item.spreadsheetId}:${item.tab}:`))
+        ?.name || "Sheet";
 
-    res.json({
-      page,
-      limit,
-      total,
-      pages,
-      applications: apps.map((a) => {
+    type ListedApplication = {
+      id: string;
+      source: "gigkaro" | "sheet";
+      sheetName?: string;
+      recruiterName?: string;
+      jobId: string;
+      name: string;
+      mobile: string;
+      pincode: string;
+      location: string;
+      bike: string;
+      licence: string;
+      pan: string;
+      joining: string;
+      status: string;
+      createdAt: string;
+      experience: string;
+      attribution: {
+        source: string;
+        medium: string;
+        campaign: string;
+        referrer: string;
+        utmSource: string;
+        utmMedium: string;
+        utmCampaign: string;
+        utmContent: string;
+        utmTerm: string;
+      };
+      assignedTo: { id: string; name: string; email: string } | null;
+      partnerCheck: { status: string; clientName: string; detail: string } | null;
+      partnerChecks: { company: string; priority: number; status: string; detail: string }[];
+      job: ReturnType<typeof serializeJob> | null;
+      candidate: {
+        id: string;
+        name: string;
+        mobile: string;
+        email: string;
+        role: string;
+      } | null;
+    };
+
+    const applications: ListedApplication[] = [];
+    for (const item of window) {
+      if (item.kind === "application") {
+        const a = applicationById.get(item.id);
+        if (!a) continue;
         const jobRaw = a.jobId as unknown;
         const job =
           jobRaw && typeof jobRaw === "object" && "slug" in jobRaw
@@ -812,56 +1005,126 @@ export async function listAdminApplications(
             status: lead.status || "",
             detail: partnerLeadDetail(lead),
           }));
-        return {
-          id: appId,
-          jobId:
-            job?.id ||
-            (typeof a.jobId === "object" && a.jobId && "_id" in a.jobId
-              ? String((a.jobId as { _id: unknown })._id)
-              : String(a.jobId)),
-          name: a.name,
-          mobile: a.mobile,
-          pincode: a.pincode,
-          location: locationLabelForPincode(a.pincode),
-          bike: a.bike,
-          licence: a.licence,
-          pan: a.pan || "",
-          joining: a.joining,
-          status: a.status,
-          createdAt: a.createdAt?.toISOString?.() ?? new Date().toISOString(),
-          experience: a.joining,
-          attribution: {
-            source: a.attribution?.source || a.attribution?.utmSource || "",
-            medium: a.attribution?.medium || a.attribution?.utmMedium || "",
-            campaign: a.attribution?.campaign || a.attribution?.utmCampaign || "",
-            referrer: a.attribution?.referrer || "",
-            utmSource: a.attribution?.utmSource || "",
-            utmMedium: a.attribution?.utmMedium || "",
-            utmCampaign: a.attribution?.utmCampaign || "",
-            utmContent: a.attribution?.utmContent || "",
-            utmTerm: a.attribution?.utmTerm || "",
-          },
-          assignedTo: assignedRecruiter(a.assignedTo),
-          partnerCheck: a.partnerCheck?.status
-            ? {
-                status: a.partnerCheck.status,
-                clientName: a.partnerCheck.clientName || "",
-                detail: a.partnerCheck.detail || "",
-              }
-            : null,
-          partnerChecks,
-          job,
-          candidate: userRaw
-            ? {
-                id: userRaw._id?.toString() || "",
-                name: userRaw.name || "",
-                mobile: userRaw.mobile || "",
-                email: userRaw.email || "",
-                role: userRaw.role || "candidate",
-              }
-            : null,
-        };
-      }),
+        applications.push({
+            id: appId,
+            source: "gigkaro",
+            jobId:
+              job?.id ||
+              (typeof a.jobId === "object" && a.jobId && "_id" in a.jobId
+                ? String((a.jobId as { _id: unknown })._id)
+                : String(a.jobId)),
+            name: a.name,
+            mobile: a.mobile,
+            pincode: a.pincode,
+            location: locationLabelForPincode(a.pincode),
+            bike: a.bike,
+            licence: a.licence,
+            pan: a.pan || "",
+            joining: a.joining,
+            status: a.status,
+            createdAt: a.createdAt?.toISOString?.() ?? new Date().toISOString(),
+            experience: a.joining,
+            attribution: {
+              source: a.attribution?.source || a.attribution?.utmSource || "",
+              medium: a.attribution?.medium || a.attribution?.utmMedium || "",
+              campaign: a.attribution?.campaign || a.attribution?.utmCampaign || "",
+              referrer: a.attribution?.referrer || "",
+              utmSource: a.attribution?.utmSource || "",
+              utmMedium: a.attribution?.utmMedium || "",
+              utmCampaign: a.attribution?.utmCampaign || "",
+              utmContent: a.attribution?.utmContent || "",
+              utmTerm: a.attribution?.utmTerm || "",
+            },
+            assignedTo: assignedRecruiter(a.assignedTo),
+            partnerCheck: a.partnerCheck?.status
+              ? {
+                  status: a.partnerCheck.status,
+                  clientName: a.partnerCheck.clientName || "",
+                  detail: a.partnerCheck.detail || "",
+                }
+              : null,
+            partnerChecks,
+            job,
+            candidate: userRaw
+              ? {
+                  id: userRaw._id?.toString() || "",
+                  name: userRaw.name || "",
+                  mobile: userRaw.mobile || "",
+                  email: userRaw.email || "",
+                  role: userRaw.role || "candidate",
+                }
+              : null,
+          });
+        continue;
+      }
+
+      const ordered = item.leadIds
+        .flatMap((id) => {
+          const lead = sheetLeadById.get(id);
+          return lead ? [lead] : [];
+        })
+        .sort((a, b) => (a.priority || 99) - (b.priority || 99));
+      const first = ordered[0];
+      if (!first) continue;
+      const place = [first.locality, first.city].filter(Boolean).join(", ");
+      const partnerChecks = ordered.map((lead) => ({
+        company: lead.clientName,
+        priority: lead.priority || 0,
+        status: lead.status || "",
+        detail: partnerLeadDetail(lead),
+      }));
+      const primary = partnerChecks[0];
+      const matchedRecruiter =
+        recruitersByKey.get(item.recruiterKey) ||
+        recruitersByKey.get(normalizeRecruiterKey(first.recruiterName || ""));
+      applications.push({
+        id: `sheet:${item.key}`,
+        source: "sheet",
+        sheetName: sheetNameFor(first.sourceRef),
+        jobId: "",
+        name: ordered.find((lead) => lead.name)?.name || "",
+        mobile: first.phone,
+        pincode: "",
+        location: place,
+        bike: "",
+        licence: "",
+        pan: "",
+        joining: "",
+        status: "Applied",
+        createdAt: item.createdAt,
+        experience: "",
+        attribution: {
+          source: "sheet",
+          medium: "",
+          campaign: "",
+          referrer: "",
+          utmSource: "sheet",
+          utmMedium: "",
+          utmCampaign: "",
+          utmContent: "",
+          utmTerm: "",
+        },
+        assignedTo: matchedRecruiter || null,
+        partnerCheck: primary
+          ? {
+              status: primary.status,
+              clientName: primary.company,
+              detail: primary.detail,
+            }
+          : null,
+        partnerChecks,
+        job: null,
+        candidate: null,
+        recruiterName: first.recruiterName || matchedRecruiter?.name || "",
+      });
+    }
+
+    res.json({
+      page,
+      limit,
+      total,
+      pages,
+      applications,
     });
   } catch (err) {
     next(err);
@@ -874,6 +1137,12 @@ export async function patchAdminApplication(
   next: NextFunction,
 ) {
   try {
+    if (String(req.params.id || "").startsWith("sheet:")) {
+      res.status(400).json({
+        error: "Sheet leads are read-only here. Update the sheet recruiter column instead.",
+      });
+      return;
+    }
     const parsed = z
       .object({
         status: z.enum(appStatuses).optional(),

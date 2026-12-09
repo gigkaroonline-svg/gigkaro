@@ -34,6 +34,13 @@ import {
   syncPartnerSheet,
 } from "../controllers/partnerController.js";
 import {
+  createOutputSheet,
+  deleteOutputSheet,
+  listOutputSheets,
+  patchOutputSheet,
+  pushOutputSheetHandler,
+} from "../controllers/outputSheetController.js";
+import {
   createAdminBlog,
   deleteAdminBlog,
   listAdminBlogs,
@@ -49,6 +56,7 @@ const hiringManagers = requireRole("admin", "hiring_manager");
 
 adminRouter.get("/applications", applicationStaff, listAdminApplications);
 adminRouter.patch("/applications/:id", applicationStaff, patchAdminApplication);
+adminRouter.get("/all-applications", applicationStaff, listCombinedApplications);
 adminRouter.get("/staff", hiringManagers, listStaff);
 
 adminRouter.use(requireRole("admin"));
@@ -71,7 +79,6 @@ adminRouter.get("/blogs", listAdminBlogs);
 adminRouter.post("/blogs", optionalBlogCover, createAdminBlog);
 adminRouter.patch("/blogs/:id", optionalBlogCover, patchAdminBlog);
 adminRouter.delete("/blogs/:id", deleteAdminBlog);
-adminRouter.get("/all-applications", listCombinedApplications);
 adminRouter.get("/check-companies", listCheckCompanies);
 adminRouter.put("/check-companies", saveCheckCompanies);
 adminRouter.get("/partner-sheets", listPartnerSheets);
@@ -79,6 +86,11 @@ adminRouter.post("/partner-sheets", createPartnerSheet);
 adminRouter.patch("/partner-sheets/:id", patchPartnerSheet);
 adminRouter.delete("/partner-sheets/:id", deletePartnerSheet);
 adminRouter.post("/partner-sheets/:id/sync", syncPartnerSheet);
+adminRouter.get("/output-sheets", listOutputSheets);
+adminRouter.post("/output-sheets", createOutputSheet);
+adminRouter.patch("/output-sheets/:id", patchOutputSheet);
+adminRouter.delete("/output-sheets/:id", deleteOutputSheet);
+adminRouter.post("/output-sheets/:id/push", pushOutputSheetHandler);
 adminRouter.patch("/applications/:id/partner", patchApplicationLocality);
 adminRouter.post("/applications/:id/partner/reassign", reassignApplicationPartnerCheck);
 adminRouter.post("/partner/reassign", reassignPartnerLeadCheck);

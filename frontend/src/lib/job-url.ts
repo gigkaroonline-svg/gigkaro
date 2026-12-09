@@ -23,6 +23,22 @@ export function jobCanonicalPath(job: Pick<Job, "slug" | "showEverywhere">) {
   return `/job/${jobCanonicalSlug(job)}`;
 }
 
+/**
+ * Preferred public job path for SEO: place-first when city is known
+ * (`/job/{city}/{locality}/{slug}`), otherwise the clean slug path.
+ */
+export function jobPreferredPath(
+  job: Pick<Job, "slug" | "showEverywhere" | "city" | "locality">,
+) {
+  const city = (job.city || "").trim();
+  const locality = (job.locality || "").trim();
+  const slug = jobCanonicalSlug(job);
+  if (!city) return `/job/${slug}`;
+  const citySeg = jobPlacePathSegment(city);
+  if (!locality) return `/job/${citySeg}/${slug}`;
+  return `/job/${citySeg}/${jobPlacePathSegment(locality)}/${slug}`;
+}
+
 /** Lowercase hyphenated place segment (no %20). */
 export function jobPlacePathSegment(value: string) {
   return slugifyPlace(String(value || "").trim());
@@ -60,7 +76,7 @@ export function jobPlaceDisplayName(
     .join(" ");
 }
 
-/** Clean indexable job URL (no city/locality). */
+/** Clean slug-only job URL (no city/locality). Prefer {@link jobHrefWithPlace} for public links. */
 export function jobHref(job: Job) {
   if (job.id.startsWith("posted_")) {
     return `/job/local?id=${encodeURIComponent(job.id)}`;
@@ -71,22 +87,19 @@ export function jobHref(job: Job) {
 /**
  * Place-aware card/hub links: `/job/{city}/{locality}/{slug}/` (slug last).
  * City/locality segments are lowercase with hyphens (no %20).
- * Canonical metadata still uses the clean {@link jobHref} path.
+ * This is the preferred indexable URL when city is set.
  */
 export function jobHrefWithPlace(job: Job) {
   if (job.id.startsWith("posted_")) {
     return `/job/local?id=${encodeURIComponent(job.id)}`;
   }
-  const city = (job.city || "").trim();
-  const locality = (job.locality || "").trim();
-  const slug = jobCanonicalSlug(job);
-  if (!city) return `/job/${slug}/`;
-  const citySeg = jobPlacePathSegment(city);
-  if (!locality) return `/job/${citySeg}/${slug}/`;
-  return `/job/${citySeg}/${jobPlacePathSegment(locality)}/${slug}/`;
+  return `${jobPreferredPath(job)}/`;
 }
 
-/** Place paths are rewritten to /job/view — soft App Router nav 307/500s on Vercel. */
+/**
+ * Multi-segment place paths that were not prerendered still fall through to
+ * /job/view — soft App Router nav can 307/500 on Vercel for those.
+ */
 export function jobHrefNeedsHardNav(href: string) {
   const path = String(href || "").split("?")[0].replace(/\/$/, "");
   const segs = path.split("/").filter(Boolean);

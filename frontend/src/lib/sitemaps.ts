@@ -3,7 +3,7 @@ import {
   allPhase1LocalityHubs,
   countPinnedJobsForLocality,
 } from "@/lib/hub-index";
-import { jobCanonicalPath } from "@/lib/job-url";
+import { jobPreferredPath } from "@/lib/job-url";
 import { canonicalUrl, siteOrigin } from "@/lib/metadata";
 import {
   getCityBySlug,
@@ -452,9 +452,11 @@ export function selectJobsForSitemap(
   const seen = new Set<string>();
   const unique: SitemapJob[] = [];
   for (const job of ranked) {
-    const path = jobCanonicalPath({
+    const path = jobPreferredPath({
       slug: job.slug || "",
       showEverywhere: Boolean(job.showEverywhere),
+      city: job.city || "",
+      locality: job.locality || "",
     });
     if (seen.has(path)) continue;
     seen.add(path);
@@ -508,9 +510,11 @@ export async function buildJobsSitemap(): Promise<SitemapEntry[]> {
   const jobs = selectJobsForSitemap(await fetchActiveJobs());
   return jobs.map((job) =>
     entry(
-      jobCanonicalPath({
+      jobPreferredPath({
         slug: job.slug || "",
         showEverywhere: Boolean(job.showEverywhere),
+        city: job.city || "",
+        locality: job.locality || "",
       }),
       0.7,
       job.postedAt || null,
