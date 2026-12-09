@@ -76,6 +76,10 @@ export function normalizeRecruiterKey(value: string) {
     .replace(/\s+/g, " ");
 }
 
+export function normalizeManagerKey(value: string) {
+  return String(value || "").trim().toLowerCase();
+}
+
 async function applyLeadMeta(
   lead: PartnerLeadDoc,
   input: {
@@ -86,6 +90,8 @@ async function applyLeadMeta(
     locality: string;
     recruiterName: string;
     recruiterKey: string;
+    managerEmail?: string;
+    managerKey?: string;
     syncRecruiter?: boolean;
     status?: LeadStatus;
     lastError?: string;
@@ -113,6 +119,13 @@ async function applyLeadMeta(
     if (lead.recruiterName !== input.recruiterName || lead.recruiterKey !== input.recruiterKey) {
       lead.recruiterName = input.recruiterName;
       lead.recruiterKey = input.recruiterKey;
+      dirty = true;
+    }
+    const managerEmail = String(input.managerEmail || "").trim();
+    const managerKey = input.managerKey || normalizeManagerKey(managerEmail);
+    if (lead.managerEmail !== managerEmail || lead.managerKey !== managerKey) {
+      lead.managerEmail = managerEmail;
+      lead.managerKey = managerKey;
       dirty = true;
     }
   } else if (
@@ -169,6 +182,7 @@ async function rememberLead(input: {
   city: string;
   locality: string;
   recruiterName?: string;
+  managerEmail?: string;
   status: LeadStatus;
   lastError?: string;
   priority?: number;
@@ -176,6 +190,8 @@ async function rememberLead(input: {
   const since = new Date(Date.now() - 60 * DAY_MS);
   const recruiterName = String(input.recruiterName || "").trim();
   const recruiterKey = normalizeRecruiterKey(recruiterName);
+  const managerEmail = String(input.managerEmail || "").trim();
+  const managerKey = normalizeManagerKey(managerEmail);
   const meta = {
     applicationId: input.applicationId,
     name: input.name,
@@ -184,6 +200,8 @@ async function rememberLead(input: {
     locality: input.locality,
     recruiterName,
     recruiterKey,
+    managerEmail,
+    managerKey,
     syncRecruiter: input.source === "gsheet",
     status: input.status,
     lastError: input.lastError,
@@ -257,6 +275,8 @@ async function rememberLead(input: {
       locality: input.locality,
       recruiterName,
       recruiterKey,
+      managerEmail,
+      managerKey,
       status,
       partnerStatus,
       recommendationHistoryId,
@@ -585,6 +605,11 @@ export async function syncSheetSource(id: string) {
         headers,
         source.columns?.recruiter || "Recruiter",
       );
+      const managerEmail = cell(
+        row,
+        headers,
+        source.columns?.manager || "Manager email",
+      );
       for (const [index, clientName] of targets.entries()) {
         const saved = await rememberLead({
           source: "gsheet",
@@ -596,6 +621,7 @@ export async function syncSheetSource(id: string) {
           city: city || "",
           locality: cell(row, headers, source.columns?.locality || "Locality"),
           recruiterName,
+          managerEmail,
           status: city ? "queued" : "needs_locality",
           lastError: city ? "" : `City "${cityName}" is not in the partner city list.`,
           priority: index + 1,

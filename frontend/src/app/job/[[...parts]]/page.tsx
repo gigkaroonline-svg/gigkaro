@@ -3,7 +3,9 @@ import { JobSlugPage, loadPublicJob } from "@/features/job-slug-page";
 import { JobPage } from "@/features/job-page";
 import {
   decodeJobPlaceSegment,
+  jobCanonicalSlug,
   jobPlaceDisplayName,
+  jobPlacePathSegment,
   slugWithoutPincode,
 } from "@/lib/job-url";
 import { jobPageMetadata } from "@/lib/metadata";
@@ -24,21 +26,36 @@ type Resolved = {
 
 export const revalidate = 7200;
 /**
- * Only prerendered canonical slugs are served by this route. Place URLs are
- * rewritten to the static /job/view client shell — Vercel on-demand SSR 500s.
+ * Only prerendered paths are served here. Unknown multi-segment URLs still
+ * fall through to the /job/view rewrite (Vercel on-demand SSR 500s otherwise).
  */
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
   try {
     const jobs = await fetchPublicJobs();
-    const slugs = new Set<string>();
+    const paths = new Map<string, { parts: string[] }>();
+    const add = (parts: string[]) => {
+      const key = parts.join("/");
+      if (!key || paths.has(key)) return;
+      paths.set(key, { parts });
+    };
+
     for (const job of jobs) {
       if (!job.slug) continue;
-      slugs.add(job.slug);
-      if (job.showEverywhere) slugs.add(slugWithoutPincode(job.slug));
+      const slug = jobCanonicalSlug(job);
+      add([job.slug]);
+      if (job.showEverywhere) add([slugWithoutPincode(job.slug)]);
+      if (slug && slug !== job.slug) add([slug]);
+
+      const city = jobPlacePathSegment(job.city || "");
+      const locality = jobPlacePathSegment(job.locality || "");
+      if (city && slug) {
+        add([city, slug]);
+        if (locality) add([city, locality, slug]);
+      }
     }
-    return [...slugs].map((slug) => ({ parts: [slug] }));
+    return [...paths.values()];
   } catch {
     return [];
   }
@@ -122,31 +139,11 @@ async function resolveParts(parts?: string[]): Promise<Resolved | null> {
   };
 }
 
-function placeMetaFromParts(parts?: string[]): Metadata {
-  const segs = decodeParts(parts);
-  if (segs.length < 2) {
-    return { title: "Job", robots: { index: false, follow: false } };
-  }
-  const slug = looksLikeJobSlug(segs[0]) ? segs[0] : segs[segs.length - 1];
-  const labels = looksLikeJobSlug(segs[0])
-    ? placeLabels(segs[1] || "", segs[2] || "")
-    : placeLabels(segs[0], segs[1] || "");
-  const place = [labels.locality, labels.city].filter(Boolean).join(", ");
-  return {
-    title: place ? `Job in ${place}` : "Job",
-    robots: { index: false, follow: true },
-    alternates: slug ? { canonical: `/job/${slug}/` } : undefined,
-  };
-}
-
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   try {
     const { parts } = await params;
-    // Place paths are not served here (rewrite → /job/view); keep this light.
-    if ((parts?.length || 0) > 1) return placeMetaFromParts(parts);
-
     const resolved = await resolveParts(parts);
     if (!resolved?.job) {
       return {
@@ -166,12 +163,8 @@ export async function generateMetadata({
 export default async function Page({ params }: PageProps) {
   try {
     const { parts } = await params;
-    // Multi-segment place URLs should hit the /job/view rewrite; if this
-    // route still runs, stay fetch-free so Vercel cannot time out.
-    if ((parts?.length || 0) > 1) return <JobPage />;
-
     const resolved = await resolveParts(parts);
-    if (!resolved) return <JobPage />;
+    if (!resolved?.job) return <JobPage />;
 
     return (
       <JobSlugPage

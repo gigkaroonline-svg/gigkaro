@@ -213,11 +213,11 @@ const recruiterStatusOptions = ["Applied", "Contacted", "Interview"] as const;
 function navForRole(role?: string | null) {
   if (role === "hiring_manager") {
     return adminNav.filter(
-      ([key]) => key === "applications" || key === "candidates",
+      ([key]) => key === "candidates" || key === "all-applications",
     );
   }
   if (role === "recruiter") {
-    return adminNav.filter(([key]) => key === "applications");
+    return adminNav.filter(([key]) => key === "all-applications");
   }
   return adminNav;
 }
@@ -262,9 +262,9 @@ function AdminShell({
             <span className="badge badge-blue">{roleLabel(user?.role)}</span>
             <p>
               {user?.role === "recruiter"
-                ? "Applications for your hiring manager's companies, until one is assigned to another recruiter."
+                ? "Sheet rows with your manager’s email show under All applications."
                 : user?.role === "hiring_manager"
-                  ? "You see every application your recruiters can work."
+                  ? "Candidates for your companies, plus sheet rows with your email."
                   : "Hiring pipeline stored in MongoDB."}
             </p>
             <button
@@ -1400,6 +1400,7 @@ type CombinedApplication = {
   locality: string;
   jobTitle: string;
   recruiterName?: string;
+  managerEmail?: string;
   partnerStatus: string;
   detail: string;
   checks?: { company: string; priority: number; status: string; detail: string }[];
@@ -1408,8 +1409,9 @@ type CombinedApplication = {
 
 function AllApplications() {
   const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [rows, setRows] = useState<CombinedApplication[]>([]);
-  const [source, setSource] = useState("");
+  const [source, setSource] = useState(isAdmin ? "" : "sheet");
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -1417,7 +1419,7 @@ function AllApplications() {
   const [error, setError] = useState("");
   const [vahanOptions, setVahanOptions] = useState<string[]>([]);
   const [vahanCities, setVahanCities] = useState<string[]>([]);
-  const canReassignPartner = user?.role === "admin";
+  const canReassignPartner = isAdmin;
   const pageSize = 10;
 
   async function loadVahanLists() {
@@ -1519,18 +1521,22 @@ function AllApplications() {
     <section className="panel stack">
       <div className="row spread">
         <h2>All applications</h2>
-        <select
-          value={source}
-          onChange={(event) => {
-            setSource(event.target.value);
-            setPage(1);
-          }}
-          aria-label="Source"
-        >
-          <option value="">GigKaro and sheets</option>
-          <option value="gigkaro">GigKaro</option>
-          <option value="sheet">Sheets</option>
-        </select>
+        {isAdmin ? (
+          <select
+            value={source}
+            onChange={(event) => {
+              setSource(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Source"
+          >
+            <option value="">GigKaro and sheets</option>
+            <option value="gigkaro">GigKaro</option>
+            <option value="sheet">Sheets</option>
+          </select>
+        ) : (
+          <span className="muted">Sheet rows for your manager email</span>
+        )}
       </div>
       {error && (
         <p className="field-error" role="alert">
@@ -1547,6 +1553,7 @@ function AllApplications() {
               <th>Company</th>
               <th>Place</th>
               <th>Recruiter</th>
+              <th>Manager</th>
               <th>Partner</th>
               <th>Added</th>
             </tr>
@@ -1569,6 +1576,9 @@ function AllApplications() {
                 </td>
                 <td data-label="Recruiter">
                   {row.source === "sheet" ? row.recruiterName || "—" : "—"}
+                </td>
+                <td data-label="Manager">
+                  {row.source === "sheet" ? row.managerEmail || "—" : "—"}
                 </td>
                 <td data-label="Partner">
                   <PartnerChecksSummary
@@ -1606,7 +1616,11 @@ function AllApplications() {
       {!loading && !rows.length && !error && (
         <EmptyState
           title="No applications yet"
-          description="GigKaro applications and rows from connected sheets show up here."
+          description={
+            isAdmin
+              ? "GigKaro applications and rows from connected sheets show up here."
+              : "Sheet rows appear here when the Manager email cell matches your account email (or your manager’s email)."
+          }
         />
       )}
       {total > pageSize && (
@@ -2401,6 +2415,7 @@ type PartnerSheet = {
     company: string;
     locality: string;
     recruiter: string;
+    manager: string;
   };
   matchColumn: string;
   matchValues: string[];
@@ -2419,6 +2434,7 @@ const sheetFields = [
   ["company", "Partner company"],
   ["locality", "Locality"],
   ["recruiter", "Recruiter name"],
+  ["manager", "Manager email"],
 ] as const;
 
 function sheetProblem(
@@ -2452,6 +2468,7 @@ const defaultSheetColumns = {
   company: "Company",
   locality: "Locality",
   recruiter: "Recruiter",
+  manager: "Manager email",
 };
 
 function parseMatchValues(text: string) {
@@ -2661,8 +2678,9 @@ function PartnerSheets() {
           <DialogTitle>{editingId ? "Edit sheet" : "Add a sheet"}</DialogTitle>
           <DialogDescription>
             The first row is the header. Enter the header name from that sheet for each field.
-            Put each recruiter&apos;s account name in the Recruiter column so that recruiter sees
-            those rows on Applications.
+            Put each recruiter&apos;s account name in the Recruiter column. Put the hiring
+            manager&apos;s login email in the Manager email column so that row appears on their All
+            applications tab (and for recruiters under that manager).
             {editingId
               ? " Set a match column and the allowed values to send only those sheet rows to All applications."
               : " Rows already in the sheet stay out. Only rows added after you connect it are imported."}
@@ -2705,7 +2723,18 @@ function PartnerSheets() {
                     setColumns((current) => ({ ...current, [key]: event.target.value }))
                   }
                   required
+                  placeholder={
+                    key === "manager"
+                      ? "Header name in the sheet, e.g. Manager email"
+                      : undefined
+                  }
                 />
+                {key === "manager" && (
+                  <p className="muted">
+                    Column header that holds the manager&apos;s email on each row. Must match a Users
+                    account email so the row shows on that manager&apos;s All applications.
+                  </p>
+                )}
               </div>
             ))}
             <div className="form-field">
@@ -4300,12 +4329,24 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
   const visibleView =
     user.role === "admin"
       ? view
-      : user.role === "hiring_manager" &&
-          (view === "applications" || view === "candidates")
-        ? view
-        : user.role === "recruiter" && view === "applications"
+      : user.role === "hiring_manager"
+        ? view === "all-applications" || view === "candidates"
           ? view
-          : "applications";
+          : "candidates"
+        : user.role === "recruiter"
+          ? "all-applications"
+          : "";
+
+  if (!visibleView) {
+    return (
+      <AdminShell view="">
+        <EmptyState
+          title="No sections available"
+          description="Contact a GigKaro admin if you need access."
+        />
+      </AdminShell>
+    );
+  }
 
   return (
     <AdminShell view={visibleView}>

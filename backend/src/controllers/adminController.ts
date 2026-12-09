@@ -334,7 +334,11 @@ export async function createAdminJob(
     void notifyGoogleJobUrl(
       job.slug,
       data.status === "Active" ? "URL_UPDATED" : "URL_DELETED",
-      { showEverywhere: Boolean(job.showEverywhere) },
+      {
+        showEverywhere: Boolean(job.showEverywhere),
+        city: job.city || "",
+        locality: job.locality || "",
+      },
     ).then((result) => {
       void Job.updateOne(
         { _id: job._id },
@@ -475,7 +479,11 @@ export async function patchAdminJob(
     void notifyGoogleJobUrl(
       job.slug,
       parsed.data.status === "Active" ? "URL_UPDATED" : "URL_DELETED",
-      { showEverywhere: Boolean(job.showEverywhere) },
+      {
+        showEverywhere: Boolean(job.showEverywhere),
+        city: job.city || "",
+        locality: job.locality || "",
+      },
     ).then((result) => {
       void Job.updateOne(
         { _id: job._id },

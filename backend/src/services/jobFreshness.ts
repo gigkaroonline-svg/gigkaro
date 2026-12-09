@@ -197,6 +197,8 @@ export async function runJobFreshnessSlot(
 
     const result = await notifyGoogleJobUrl(job.slug, "URL_UPDATED", {
       showEverywhere: Boolean(job.showEverywhere),
+      city: job.city || "",
+      locality: job.locality || "",
     });
 
     if (result.ok && !result.skipped) {

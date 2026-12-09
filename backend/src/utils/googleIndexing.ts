@@ -12,6 +12,12 @@ export type IndexingResult = {
   skipped?: boolean;
 };
 
+type NotifyOptions = {
+  showEverywhere?: boolean;
+  city?: string;
+  locality?: string;
+};
+
 function siteOrigin() {
   return (env.publicSiteOrigin || "https://www.gigkaro.in").replace(/\/$/, "");
 }
@@ -20,12 +26,33 @@ function isLocalOrigin(origin: string) {
   return /localhost|127\.0\.0\.1/i.test(origin);
 }
 
-function jobPublicUrl(slug: string) {
-  return `${siteOrigin()}/job/${encodeURIComponent(slug)}/`;
+/** Match frontend slugifyPlace for place URL segments. */
+function placeSeg(value: string) {
+  return String(value || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
 export function canonicalJobSlug(slug: string, showEverywhere?: boolean) {
   return showEverywhere ? slugWithoutPincode(slug) : slug;
+}
+
+/** Preferred public job URL — place-first when city is known. */
+export function jobPublicUrl(slug: string, options?: NotifyOptions) {
+  const canonical = canonicalJobSlug(slug, options?.showEverywhere);
+  const city = placeSeg(options?.city || "");
+  const locality = placeSeg(options?.locality || "");
+  if (city && locality) {
+    return `${siteOrigin()}/job/${city}/${locality}/${encodeURIComponent(canonical)}/`;
+  }
+  if (city) {
+    return `${siteOrigin()}/job/${city}/${encodeURIComponent(canonical)}/`;
+  }
+  return `${siteOrigin()}/job/${encodeURIComponent(canonical)}/`;
 }
 
 async function googleAccessToken() {
@@ -69,10 +96,10 @@ async function googleAccessToken() {
 export async function notifyGoogleJobUrl(
   slug: string,
   type: IndexingType = "URL_UPDATED",
-  options?: { showEverywhere?: boolean },
+  options?: NotifyOptions,
 ): Promise<IndexingResult> {
   const canonical = canonicalJobSlug(slug, options?.showEverywhere);
-  const url = jobPublicUrl(canonical);
+  const url = jobPublicUrl(slug, options);
   if (!env.googleIndexingEnabled) {
     return { ok: true, status: 0, url, skipped: true };
   }

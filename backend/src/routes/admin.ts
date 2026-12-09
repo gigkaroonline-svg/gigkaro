@@ -56,6 +56,7 @@ const hiringManagers = requireRole("admin", "hiring_manager");
 
 adminRouter.get("/applications", applicationStaff, listAdminApplications);
 adminRouter.patch("/applications/:id", applicationStaff, patchAdminApplication);
+adminRouter.get("/all-applications", applicationStaff, listCombinedApplications);
 adminRouter.get("/staff", hiringManagers, listStaff);
 
 adminRouter.use(requireRole("admin"));
@@ -78,7 +79,6 @@ adminRouter.get("/blogs", listAdminBlogs);
 adminRouter.post("/blogs", optionalBlogCover, createAdminBlog);
 adminRouter.patch("/blogs/:id", optionalBlogCover, patchAdminBlog);
 adminRouter.delete("/blogs/:id", deleteAdminBlog);
-adminRouter.get("/all-applications", listCombinedApplications);
 adminRouter.get("/check-companies", listCheckCompanies);
 adminRouter.put("/check-companies", saveCheckCompanies);
 adminRouter.get("/partner-sheets", listPartnerSheets);
