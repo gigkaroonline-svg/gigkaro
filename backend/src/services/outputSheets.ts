@@ -61,12 +61,7 @@ type GigKaroApp = {
   _id: { toString(): string };
   name?: string;
   mobile?: string;
-  pincode?: string;
-  pan?: string;
   bike?: string;
-  licence?: string;
-  joining?: string;
-  status?: string;
   createdAt?: Date;
   jobId?: unknown;
 };
@@ -75,8 +70,6 @@ function rowForGigKaro(app: GigKaroApp): OutputRow {
   const job =
     app.jobId && typeof app.jobId === "object"
       ? (app.jobId as {
-          title?: string;
-          company?: string;
           city?: string;
           locality?: string;
         })
@@ -85,18 +78,9 @@ function rowForGigKaro(app: GigKaroApp): OutputRow {
   return {
     exportId: gigkaroExportId(id),
     cells: [
-      "GigKaro",
       app.name || "",
       app.mobile || "",
-      app.pincode || "",
-      normalizeYesNo(app.pan || "") || app.pan || "",
       "No",
-      normalizeYesNo(app.licence || "") || app.licence || "",
-      app.joining || "",
-      app.status || "",
-      "",
-      job?.title || "",
-      job?.company || "",
       job?.city || "",
       job?.locality || "",
       app.createdAt ? new Date(app.createdAt).toISOString() : "",
@@ -124,20 +108,9 @@ function rowForSheetGroup(key: string, leads: SheetLead[]): OutputRow {
   return {
     exportId: sheetExportId(key),
     cells: [
-      "Sheet",
       ordered.find((lead) => lead.name)?.name || first?.name || "",
       first?.phone || "",
-      "",
-      "",
       "No",
-      "",
-      "",
-      first?.followUpStatus || SHEET_NO_BIKE_STATUS,
-      ordered.find((lead) => lead.followUpComment)?.followUpComment ||
-        first?.followUpComment ||
-        "",
-      "",
-      ordered.map((lead) => lead.clientName).filter(Boolean).join(", "),
       first?.city || "",
       first?.locality || "",
       first?.createdAt ? new Date(first.createdAt).toISOString() : "",
@@ -160,7 +133,7 @@ async function collectNonBikeRows(exported: Set<string>): Promise<OutputRow[]> {
 
   const apps = await Application.find()
     .sort({ createdAt: 1 })
-    .populate("jobId", "title company city locality")
+    .populate("jobId", "city locality")
     .lean();
   for (const app of apps) {
     if (!isNonBikeGigKaro(app)) continue;
@@ -287,20 +260,50 @@ async function writeRowToSheet(
 }
 
 const LEGACY_OUTPUT_HEADERS = [
-  "Name",
-  "Mobile",
-  "Pincode",
-  "PAN available",
-  "Bike",
-  "Licence",
-  "Joining",
-  "Status",
-  "Job title",
-  "Company",
-  "City",
-  "Locality",
-  "Applied at",
-  "Application id",
+  [
+    "Name",
+    "Mobile",
+    "Pincode",
+    "PAN available",
+    "Bike",
+    "Licence",
+    "Joining",
+    "Status",
+    "Job title",
+    "Company",
+    "City",
+    "Locality",
+    "Applied at",
+    "Application id",
+  ],
+  [
+    "Source",
+    "Name",
+    "Mobile",
+    "Pincode",
+    "PAN available",
+    "Bike",
+    "Licence",
+    "Joining",
+    "Status",
+    "Comment",
+    "Job title",
+    "Company",
+    "City",
+    "Locality",
+    "Applied at",
+    "Record id",
+  ],
+  [
+    "Name",
+    "Mobile",
+    "Pincode",
+    "Bike",
+    "City",
+    "Locality",
+    "Applied at",
+    "Record id",
+  ],
 ] as const;
 
 function headersMatch(first: string[], expected: readonly string[]) {
@@ -321,8 +324,9 @@ async function ensureHeaderRow(spreadsheetId: string, tab: string) {
     return;
   }
 
-  // Blank tab, or upgrade from the previous GigKaro output header row.
-  if (!existing.length || !first.some(Boolean) || headersMatch(first, LEGACY_OUTPUT_HEADERS)) {
+  // Blank tab, or upgrade from a previous GigKaro output header row.
+  const isLegacy = LEGACY_OUTPUT_HEADERS.some((legacy) => headersMatch(first, legacy));
+  if (!existing.length || !first.some(Boolean) || isLegacy) {
     await writeSheetRange(spreadsheetId, tab, "A1", [headers], "RAW");
     return;
   }
@@ -460,7 +464,7 @@ export async function pushApplicationToOutputSheets(applicationId: string) {
   if (!sheetsConfigured() || !applicationId) return;
   clearSheetsTokenCache();
   const app = await Application.findById(applicationId)
-    .populate("jobId", "title company city locality")
+    .populate("jobId", "city locality")
     .lean();
   if (!app || !isNonBikeGigKaro(app)) return;
 
