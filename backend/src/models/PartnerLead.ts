@@ -17,6 +17,9 @@ const partnerLeadSchema = new Schema(
     managerEmail: { type: String, default: "" },
     /** Normalized manager email for All applications scoping. */
     managerKey: { type: String, default: "", index: true },
+    /** Outreach / call status set by staff on All applications (sheet rows). */
+    followUpStatus: { type: String, default: "Applied", index: true },
+    followUpComment: { type: String, default: "" },
     status: {
       type: String,
       enum: ["queued", "needs_locality", "waiting", "unique", "not_unique", "failed"],

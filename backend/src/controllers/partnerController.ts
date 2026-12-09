@@ -1,5 +1,6 @@
 import type { Response, NextFunction } from "express";
 import { z } from "zod";
+import { sheetFollowUpStatuses } from "../auth/roles.js";
 import { Application } from "../models/Application.js";
 import { PartnerCheckSettings } from "../models/PartnerCheckSettings.js";
 import { PartnerLead } from "../models/PartnerLead.js";
@@ -263,6 +264,8 @@ export async function listCombinedApplications(
       jobTitle: string;
       recruiterName?: string;
       managerEmail?: string;
+      followUpStatus?: string;
+      followUpComment?: string;
       partnerStatus: string;
       detail: string;
       checks: { company: string; priority: number; status: string; detail: string }[];
@@ -325,6 +328,14 @@ export async function listCombinedApplications(
           ordered.find((lead) => lead.recruiterName)?.recruiterName || first.recruiterName || "",
         managerEmail:
           ordered.find((lead) => lead.managerEmail)?.managerEmail || first.managerEmail || "",
+        followUpStatus:
+          ordered.find((lead) => lead.followUpStatus)?.followUpStatus ||
+          first.followUpStatus ||
+          "Applied",
+        followUpComment:
+          ordered.find((lead) => lead.followUpComment)?.followUpComment ||
+          first.followUpComment ||
+          "",
         partnerStatus: "",
         detail: "",
         checks: ordered.map((lead) => ({
@@ -337,6 +348,69 @@ export async function listCombinedApplications(
       });
     }
     res.json({ rows, page, limit, total, pages });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function patchSheetFollowUp(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const parsed = z
+      .object({
+        id: z.string().trim().min(1),
+        status: z.enum(sheetFollowUpStatuses),
+        comment: z.string().trim().max(2000).optional().default(""),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Pick a valid status." });
+      return;
+    }
+    const { status, comment } = parsed.data;
+    if (status === "Other" && !comment) {
+      res.status(400).json({ error: "Comment is required when status is Other." });
+      return;
+    }
+
+    const rawId = parsed.data.id.replace(/^sheet:/, "");
+    if (!rawId || parsed.data.id.startsWith("gigkaro:")) {
+      res.status(400).json({ error: "Status can only be set on sheet rows." });
+      return;
+    }
+
+    const escaped = rawId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const leads = await PartnerLead.find({
+      source: "gsheet",
+      sourceRef: { $regex: `^${escaped}(?::|$)` },
+    });
+    if (!leads.length) {
+      res.status(404).json({ error: "Sheet application not found." });
+      return;
+    }
+
+    if (req.user?.role !== "admin") {
+      const emails = await sheetManagerEmailsForUser(req.user!);
+      const allowed = leads.some((lead) => emails.includes(normalizeEmail(lead.managerKey)));
+      if (!allowed) {
+        res.status(403).json({ error: "You can only update rows assigned to your email." });
+        return;
+      }
+    }
+
+    await PartnerLead.updateMany(
+      { _id: { $in: leads.map((lead) => lead._id) } },
+      { $set: { followUpStatus: status, followUpComment: comment } },
+    );
+
+    res.json({
+      ok: true,
+      followUpStatus: status,
+      followUpComment: comment,
+    });
   } catch (err) {
     next(err);
   }
