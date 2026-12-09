@@ -59,11 +59,11 @@ export function DashboardShell({
             <span
               className={`company-avatar ${role === "employer" ? "blue" : "slate"}`}
             >
-              {role === "employer" ? "sb" : <ShieldCheck />}
+              {role === "employer" ? "em" : <ShieldCheck />}
             </span>
             <div>
               <strong>
-                {role === "employer" ? "SwiftBox" : "GigKaro Admin"}
+                {role === "employer" ? "Employer" : "GigKaro Admin"}
               </strong>
               <small>
                 {role === "employer"

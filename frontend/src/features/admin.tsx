@@ -3916,7 +3916,7 @@ function AdminCompanies() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="SwiftBox"
+              placeholder="Company name"
             />
           </div>
           <div className="form-field company-logo-field">
