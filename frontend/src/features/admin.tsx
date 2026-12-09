@@ -122,6 +122,9 @@ type ApplicationAttribution = {
 
 type AdminApplication = {
   id: string;
+  source?: "gigkaro" | "sheet";
+  sheetName?: string;
+  recruiterName?: string;
   name: string;
   mobile: string;
   pincode: string;
@@ -210,11 +213,11 @@ const recruiterStatusOptions = ["Applied", "Contacted", "Interview"] as const;
 function navForRole(role?: string | null) {
   if (role === "hiring_manager") {
     return adminNav.filter(
-      ([key]) => key === "applications" || key === "candidates",
+      ([key]) => key === "candidates" || key === "all-applications",
     );
   }
   if (role === "recruiter") {
-    return adminNav.filter(([key]) => key === "applications");
+    return adminNav.filter(([key]) => key === "all-applications");
   }
   return adminNav;
 }
@@ -259,9 +262,9 @@ function AdminShell({
             <span className="badge badge-blue">{roleLabel(user?.role)}</span>
             <p>
               {user?.role === "recruiter"
-                ? "Applications for your hiring manager's companies, until one is assigned to another recruiter."
+                ? "Sheet rows with your manager’s email show under All applications."
                 : user?.role === "hiring_manager"
-                  ? "You see every application your recruiters can work."
+                  ? "Candidates for your companies, plus sheet rows with your email."
                   : "Hiring pipeline stored in MongoDB."}
             </p>
             <button
@@ -1396,6 +1399,8 @@ type CombinedApplication = {
   city: string;
   locality: string;
   jobTitle: string;
+  recruiterName?: string;
+  managerEmail?: string;
   partnerStatus: string;
   detail: string;
   checks?: { company: string; priority: number; status: string; detail: string }[];
@@ -1404,8 +1409,9 @@ type CombinedApplication = {
 
 function AllApplications() {
   const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [rows, setRows] = useState<CombinedApplication[]>([]);
-  const [source, setSource] = useState("");
+  const [source, setSource] = useState(isAdmin ? "" : "sheet");
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -1413,7 +1419,7 @@ function AllApplications() {
   const [error, setError] = useState("");
   const [vahanOptions, setVahanOptions] = useState<string[]>([]);
   const [vahanCities, setVahanCities] = useState<string[]>([]);
-  const canReassignPartner = user?.role === "admin";
+  const canReassignPartner = isAdmin;
   const pageSize = 10;
 
   async function loadVahanLists() {
@@ -1515,18 +1521,22 @@ function AllApplications() {
     <section className="panel stack">
       <div className="row spread">
         <h2>All applications</h2>
-        <select
-          value={source}
-          onChange={(event) => {
-            setSource(event.target.value);
-            setPage(1);
-          }}
-          aria-label="Source"
-        >
-          <option value="">GigKaro and sheets</option>
-          <option value="gigkaro">GigKaro</option>
-          <option value="sheet">Sheets</option>
-        </select>
+        {isAdmin ? (
+          <select
+            value={source}
+            onChange={(event) => {
+              setSource(event.target.value);
+              setPage(1);
+            }}
+            aria-label="Source"
+          >
+            <option value="">GigKaro and sheets</option>
+            <option value="gigkaro">GigKaro</option>
+            <option value="sheet">Sheets</option>
+          </select>
+        ) : (
+          <span className="muted">Sheet rows for your manager email</span>
+        )}
       </div>
       {error && (
         <p className="field-error" role="alert">
@@ -1542,6 +1552,8 @@ function AllApplications() {
               <th>Mobile</th>
               <th>Company</th>
               <th>Place</th>
+              <th>Recruiter</th>
+              <th>Manager</th>
               <th>Partner</th>
               <th>Added</th>
             </tr>
@@ -1561,6 +1573,12 @@ function AllApplications() {
                 <td data-label="Company">{row.company || "—"}</td>
                 <td data-label="Place">
                   {[row.locality, row.city].filter(Boolean).join(", ") || "—"}
+                </td>
+                <td data-label="Recruiter">
+                  {row.source === "sheet" ? row.recruiterName || "—" : "—"}
+                </td>
+                <td data-label="Manager">
+                  {row.source === "sheet" ? row.managerEmail || "—" : "—"}
                 </td>
                 <td data-label="Partner">
                   <PartnerChecksSummary
@@ -1598,7 +1616,11 @@ function AllApplications() {
       {!loading && !rows.length && !error && (
         <EmptyState
           title="No applications yet"
-          description="GigKaro applications and rows from connected sheets show up here."
+          description={
+            isAdmin
+              ? "GigKaro applications and rows from connected sheets show up here."
+              : "Sheet rows appear here when the Manager email cell matches your account email (or your manager’s email)."
+          }
         />
       )}
       {total > pageSize && (
@@ -1804,8 +1826,11 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
           </thead>
           <tbody>
             {rows.map((a) => {
+              const fromSheet = a.source === "sheet" || a.id.startsWith("sheet:");
               const choices = statusChoices(user?.role, a.status);
-              const locked = choices.length === 1 && choices[0] === a.status && user?.role === "recruiter";
+              const locked =
+                fromSheet ||
+                (choices.length === 1 && choices[0] === a.status && user?.role === "recruiter");
               const companyRecruiters = recruiters.filter((recruiter) =>
                 a.job?.companyId
                   ? (recruiter.companyKeys || []).includes(a.job.companyId)
@@ -1836,15 +1861,26 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                     </button>
                     <div className="muted">
                       {a.location
-                        ? `${a.location} (${a.pincode})`
+                        ? a.pincode
+                          ? `${a.location} (${a.pincode})`
+                          : a.location
                         : a.pincode}
                     </div>
-                    {attributionLabel(a.attribution) && (
+                    {(fromSheet || attributionLabel(a.attribution)) && (
                       <div
                         className="muted application-source"
-                        title={attributionTitle(a.attribution)}
+                        title={
+                          fromSheet
+                            ? a.sheetName || "Google Sheet"
+                            : attributionTitle(a.attribution)
+                        }
                       >
-                        Source: {attributionLabel(a.attribution)}
+                        Source:{" "}
+                        {fromSheet
+                          ? a.sheetName
+                            ? `Sheet · ${a.sheetName}`
+                            : "Sheet"
+                          : attributionLabel(a.attribution)}
                       </div>
                     )}
                   </td>
@@ -1852,6 +1888,8 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                   <td data-label="Job">
                     {a.job ? (
                       <Link href={jobHref(a.job)}>{a.job.title}</Link>
+                    ) : fromSheet ? (
+                      <span className="muted">{a.sheetName || "Sheet"}</span>
                     ) : (
                       "—"
                     )}
@@ -1869,34 +1907,40 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                   </td>
                   {canAssign && (
                     <td data-label="Recruiter">
-                      <select
-                        value={a.assignedTo?.id || ""}
-                        onChange={(e) =>
-                          updateApplication(a.id, {
-                            assignedTo: e.target.value || null,
-                          })
-                        }
-                      >
-                        <option value="">Unassigned</option>
-                        {assigneeOptions.map((recruiter) => (
-                          <option key={recruiter.id} value={recruiter.id}>
-                            {recruiter.name || recruiter.email}
-                          </option>
-                        ))}
-                      </select>
-                      {!assigneeOptions.length && (
-                        <div className="muted">
-                          {user?.role === "hiring_manager"
-                            ? "No recruiter on your team covers this company yet."
-                            : "No recruiter covers this company yet."}
-                        </div>
+                      {fromSheet ? (
+                        <span>{a.assignedTo?.name || a.recruiterName || "—"}</span>
+                      ) : (
+                        <>
+                          <select
+                            value={a.assignedTo?.id || ""}
+                            onChange={(e) =>
+                              updateApplication(a.id, {
+                                assignedTo: e.target.value || null,
+                              })
+                            }
+                          >
+                            <option value="">Unassigned</option>
+                            {assigneeOptions.map((recruiter) => (
+                              <option key={recruiter.id} value={recruiter.id}>
+                                {recruiter.name || recruiter.email}
+                              </option>
+                            ))}
+                          </select>
+                          {!assigneeOptions.length && (
+                            <div className="muted">
+                              {user?.role === "hiring_manager"
+                                ? "No recruiter on your team covers this company yet."
+                                : "No recruiter covers this company yet."}
+                            </div>
+                          )}
+                        </>
                       )}
                     </td>
                   )}
                   <td data-label="Partner">
                     <PartnerCell
                       application={a}
-                      canFix={canReassignPartner}
+                      canFix={canReassignPartner && !fromSheet}
                       vahanOptions={vahanOptions}
                       vahanCities={vahanCities}
                       onLoadVahanLists={loadVahanLists}
@@ -1905,7 +1949,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                   </td>
                   <td data-label="Status">
                     {locked ? (
-                      <span>{a.status}</span>
+                      <span>{fromSheet ? "Sheet lead" : a.status}</span>
                     ) : (
                       <select
                         value={a.status}
@@ -1932,9 +1976,9 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
           title="No applications yet"
           description={
             user?.role === "recruiter"
-              ? "You see unassigned applications for your hiring manager's companies, and any application assigned to you."
+              ? "You see unassigned applications for your hiring manager's companies, applications assigned to you, and sheet rows with your name."
               : user?.role === "hiring_manager"
-                ? "You see applications for your companies and every application your recruiters can work."
+                ? "You see applications for your companies, every application your recruiters can work, and sheet rows named to your recruiters."
                 : "When candidates apply, their pipeline appears here."
           }
         />
@@ -2370,6 +2414,8 @@ type PartnerSheet = {
     city: string;
     company: string;
     locality: string;
+    recruiter: string;
+    manager: string;
   };
   matchColumn: string;
   matchValues: string[];
@@ -2387,9 +2433,14 @@ const sheetFields = [
   ["city", "City"],
   ["company", "Partner company"],
   ["locality", "Locality"],
+  ["recruiter", "Recruiter name"],
+  ["manager", "Manager email"],
 ] as const;
 
-function sheetProblem(message: string): { text: string; href?: string } {
+function sheetProblem(
+  message: string,
+  access: "viewer" | "editor" = "viewer",
+): { text: string; href?: string } {
   const link = message.match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/\S+/)?.[0];
   if (/has not been used|it is disabled|turned off for this Google project/i.test(message)) {
     return {
@@ -2397,7 +2448,12 @@ function sheetProblem(message: string): { text: string; href?: string } {
       href: link || "https://console.cloud.google.com/apis/library/sheets.googleapis.com",
     };
   }
-  if (/cannot open that sheet|permission|forbidden/i.test(message)) {
+  if (/cannot open that sheet|permission|forbidden|editor for output/i.test(message)) {
+    if (/editor for output|as an editor/i.test(message) || access === "editor") {
+      return {
+        text: "This account cannot write that sheet. Share it with the storage service account as an editor.",
+      };
+    }
     return {
       text: "This account cannot open that sheet. Share it with the storage service account as a viewer.",
     };
@@ -2411,6 +2467,8 @@ const defaultSheetColumns = {
   city: "City",
   company: "Company",
   locality: "Locality",
+  recruiter: "Recruiter",
+  manager: "Manager email",
 };
 
 function parseMatchValues(text: string) {
@@ -2620,6 +2678,9 @@ function PartnerSheets() {
           <DialogTitle>{editingId ? "Edit sheet" : "Add a sheet"}</DialogTitle>
           <DialogDescription>
             The first row is the header. Enter the header name from that sheet for each field.
+            Put each recruiter&apos;s account name in the Recruiter column. Put the hiring
+            manager&apos;s login email in the Manager email column so that row appears on their All
+            applications tab (and for recruiters under that manager).
             {editingId
               ? " Set a match column and the allowed values to send only those sheet rows to All applications."
               : " Rows already in the sheet stay out. Only rows added after you connect it are imported."}
@@ -2662,7 +2723,18 @@ function PartnerSheets() {
                     setColumns((current) => ({ ...current, [key]: event.target.value }))
                   }
                   required
+                  placeholder={
+                    key === "manager"
+                      ? "Header name in the sheet, e.g. Manager email"
+                      : undefined
+                  }
                 />
+                {key === "manager" && (
+                  <p className="muted">
+                    Column header that holds the manager&apos;s email on each row. Must match a Users
+                    account email so the row shows on that manager&apos;s All applications.
+                  </p>
+                )}
               </div>
             ))}
             <div className="form-field">
@@ -2709,6 +2781,387 @@ function PartnerSheets() {
           <DialogTitle>Remove this sheet?</DialogTitle>
           <DialogDescription>
             {pendingRemove?.name} will stop syncing. Rows already checked stay in All applications.
+          </DialogDescription>
+          {error && pendingRemove && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="button"
+              disabled={removing}
+              onClick={() => {
+                setPendingRemove(null);
+                setError("");
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={removing}
+              onClick={() => void removeSheet()}
+            >
+              {removing ? "Removing…" : "Remove"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+type OutputFilterOption = {
+  key: "bike" | "licence" | "pan";
+  label: string;
+  question: string;
+  choices: string[];
+};
+
+type OutputFilters = {
+  bike: string;
+  licence: string;
+  pan: string;
+};
+
+type OutputSheet = {
+  id: string;
+  name: string;
+  spreadsheetId: string;
+  tab: string;
+  filters: OutputFilters;
+  filterSummary?: string;
+  active: boolean;
+  lastError: string;
+  lastPushedAt: string | null;
+  rowsPushed: number;
+  exportedCount: number;
+};
+
+const emptyOutputFilters: OutputFilters = { bike: "", licence: "", pan: "" };
+
+function OutputSheets() {
+  const [sheets, setSheets] = useState<OutputSheet[]>([]);
+  const [filterOptions, setFilterOptions] = useState<OutputFilterOption[]>([]);
+  const [configured, setConfigured] = useState(true);
+  const [name, setName] = useState("");
+  const [spreadsheetId, setSpreadsheetId] = useState("");
+  const [tab, setTab] = useState("Sheet1");
+  const [filters, setFilters] = useState<OutputFilters>(emptyOutputFilters);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<OutputSheet | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [pushingId, setPushingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function load() {
+    try {
+      const data = await api<{
+        sheetsConfigured: boolean;
+        filterOptions: OutputFilterOption[];
+        sheets: OutputSheet[];
+      }>("/admin/output-sheets");
+      setSheets(data.sheets);
+      setFilterOptions(data.filterOptions || []);
+      setConfigured(data.sheetsConfigured);
+      setError("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not load output sheets.");
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  function resetForm() {
+    setName("");
+    setSpreadsheetId("");
+    setTab("Sheet1");
+    setFilters(emptyOutputFilters);
+    setEditingId(null);
+  }
+
+  function openAdd() {
+    resetForm();
+    setError("");
+    setAddOpen(true);
+  }
+
+  function openEdit(sheet: OutputSheet) {
+    setEditingId(sheet.id);
+    setName(sheet.name);
+    setSpreadsheetId(sheet.spreadsheetId);
+    setTab(sheet.tab);
+    setFilters({
+      bike: sheet.filters?.bike || "",
+      licence: sheet.filters?.licence || "",
+      pan: sheet.filters?.pan || "",
+    });
+    setError("");
+    setAddOpen(true);
+  }
+
+  async function saveSheet(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await api(editingId ? `/admin/output-sheets/${editingId}` : "/admin/output-sheets", {
+        method: editingId ? "PATCH" : "POST",
+        body: JSON.stringify({
+          name,
+          spreadsheetId,
+          tab,
+          filters,
+          active: editingId
+            ? sheets.find((sheet) => sheet.id === editingId)?.active !== false
+            : true,
+        }),
+      });
+      resetForm();
+      setAddOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save that output sheet.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function pushSheet(id: string) {
+    setPushingId(id);
+    setError("");
+    try {
+      await api(`/admin/output-sheets/${id}/push`, { method: "POST" });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not push GigKaro data to that sheet.");
+      await load();
+    } finally {
+      setPushingId(null);
+    }
+  }
+
+  async function removeSheet() {
+    if (!pendingRemove) return;
+    setRemoving(true);
+    setError("");
+    try {
+      await api(`/admin/output-sheets/${pendingRemove.id}`, { method: "DELETE" });
+      setPendingRemove(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not remove that output sheet.");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  const filtersUi =
+    filterOptions.length > 0
+      ? filterOptions
+      : ([
+          {
+            key: "bike" as const,
+            label: "Bike",
+            question: "Do you have a bike?",
+            choices: ["Yes", "No"],
+          },
+          {
+            key: "licence" as const,
+            label: "Licence",
+            question: "Do you have a driving licence?",
+            choices: ["Yes", "No"],
+          },
+          {
+            key: "pan" as const,
+            label: "PAN available",
+            question: "Do you have a PAN card?",
+            choices: ["Yes", "No"],
+          },
+        ] satisfies OutputFilterOption[]);
+
+  return (
+    <section className="panel stack">
+      <div className="row spread">
+        <h2>Output sheets</h2>
+        <button type="button" className="button button-primary" onClick={openAdd}>
+          Add output sheet
+        </button>
+      </div>
+      <p className="muted">
+        Push GigKaro applications into Google Sheets. Choose Yes or No for bike, licence, and PAN —
+        only matching applications are sent. Share each sheet with the storage service account as an
+        editor.
+      </p>
+      {!configured && (
+        <p className="field-error" role="alert">
+          Google Sheets is not configured on the API yet.
+        </p>
+      )}
+      {error && !addOpen && !pendingRemove && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {sheets.map((sheet) => {
+        const problem = sheet.lastError ? sheetProblem(sheet.lastError, "editor") : null;
+        return (
+          <div key={sheet.id} className="row spread">
+            <div>
+              <strong>{sheet.name}</strong>
+              <div className="muted">
+                {sheet.tab}
+                {sheet.active === false ? " · Paused" : ""}
+                {sheet.rowsPushed ? ` · ${sheet.rowsPushed} rows pushed` : ""}
+                {sheet.exportedCount ? ` · ${sheet.exportedCount} applications tracked` : ""}
+              </div>
+              <div className="muted">
+                {sheet.filterSummary || "Bike: Any · Licence: Any · PAN available: Any"}
+              </div>
+              {sheet.lastPushedAt && (
+                <div className="muted">
+                  Last push{" "}
+                  {new Date(sheet.lastPushedAt).toLocaleString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </div>
+              )}
+              {problem && (
+                <p className="field-error" role="alert">
+                  {problem.text}{" "}
+                  {problem.href && (
+                    <a href={problem.href} target="_blank" rel="noreferrer">
+                      Enable Google Sheets
+                    </a>
+                  )}
+                </p>
+              )}
+            </div>
+            <div className="row">
+              <button type="button" className="button" onClick={() => openEdit(sheet)}>
+                Edit
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={pushingId === sheet.id}
+                onClick={() => void pushSheet(sheet.id)}
+              >
+                {pushingId === sheet.id ? "Pushing…" : "Push"}
+              </button>
+              <button type="button" className="text-link" onClick={() => setPendingRemove(sheet)}>
+                Remove
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {!sheets.length && !error && (
+        <EmptyState
+          title="No output sheets yet"
+          description="Add a Google Sheet and set Yes/No filters so matching GigKaro applications are pushed there."
+        />
+      )}
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) {
+            setError("");
+            setEditingId(null);
+          }
+        }}
+      >
+        <DialogContent className="staff-user-dialog">
+          <DialogTitle>{editingId ? "Edit output sheet" : "Add output sheet"}</DialogTitle>
+          <DialogDescription>
+            Share the sheet with the storage service account as an editor. Pick Yes or No for bike,
+            licence, and PAN — only applications with those answers are pushed.
+          </DialogDescription>
+          <form onSubmit={saveSheet} className="stack">
+            <div className="form-field">
+              <label htmlFor="output-sheet-label">Sheet label</label>
+              <input
+                id="output-sheet-label"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="output-sheet-id">Spreadsheet id</label>
+              <input
+                id="output-sheet-id"
+                value={spreadsheetId}
+                onChange={(event) => setSpreadsheetId(event.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="output-sheet-tab">Tab name</label>
+              <input
+                id="output-sheet-tab"
+                value={tab}
+                onChange={(event) => setTab(event.target.value)}
+                required
+              />
+            </div>
+            {filtersUi.map((field) => (
+              <div className="form-field" key={field.key}>
+                <label htmlFor={`output-filter-${field.key}`}>{field.question}</label>
+                <select
+                  id={`output-filter-${field.key}`}
+                  value={filters[field.key]}
+                  onChange={(event) =>
+                    setFilters((current) => ({
+                      ...current,
+                      [field.key]: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="">Any</option>
+                  {field.choices.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {choice}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+            {error && addOpen && (
+              <p className="field-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="button button-primary" disabled={saving}>
+              {saving ? "Saving…" : editingId ? "Save output sheet" : "Add output sheet"}
+            </button>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!pendingRemove}
+        onOpenChange={(open) => {
+          if (open || removing) return;
+          setPendingRemove(null);
+          setError("");
+        }}
+      >
+        <DialogContent className="staff-user-dialog">
+          <DialogTitle>Remove this output sheet?</DialogTitle>
+          <DialogDescription>
+            {pendingRemove?.name} will stop receiving GigKaro applications. Rows already in Google
+            Sheets stay there.
           </DialogDescription>
           {error && pendingRemove && (
             <p className="field-error" role="alert">
@@ -3876,12 +4329,24 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
   const visibleView =
     user.role === "admin"
       ? view
-      : user.role === "hiring_manager" &&
-          (view === "applications" || view === "candidates")
-        ? view
-        : user.role === "recruiter" && view === "applications"
+      : user.role === "hiring_manager"
+        ? view === "all-applications" || view === "candidates"
           ? view
-          : "applications";
+          : "candidates"
+        : user.role === "recruiter"
+          ? "all-applications"
+          : "";
+
+  if (!visibleView) {
+    return (
+      <AdminShell view="">
+        <EmptyState
+          title="No sections available"
+          description="Contact a GigKaro admin if you need access."
+        />
+      </AdminShell>
+    );
+  }
 
   return (
     <AdminShell view={visibleView}>
@@ -3956,7 +4421,10 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
       ) : visibleView === "all-applications" ? (
         <AllApplications />
       ) : visibleView === "sheets" ? (
-        <PartnerSheets />
+        <>
+          <PartnerSheets />
+          <OutputSheets />
+        </>
       ) : visibleView === "check-companies" ? (
         <CheckCompanies />
       ) : visibleView === "companies" ? (

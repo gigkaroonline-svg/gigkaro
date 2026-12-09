@@ -7,7 +7,7 @@ import {
   jobPostingSchema,
 } from "@/lib/metadata";
 import { jobFaqItems } from "@/lib/job-copy";
-import { jobCanonicalPath } from "@/lib/job-url";
+import { jobPreferredPath } from "@/lib/job-url";
 import {
   fetchPublicJob,
   fetchPublicJobs,
@@ -55,7 +55,7 @@ export async function JobSlugPage({
       nearby = [];
     }
 
-    const path = jobCanonicalPath(job);
+    const path = jobPreferredPath(job);
     let postingJson = "";
     let breadcrumbJson = "";
     let faqJson = "";

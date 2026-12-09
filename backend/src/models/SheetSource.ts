@@ -11,6 +11,9 @@ const sheetSourceSchema = new Schema(
       city: { type: String, default: "City" },
       company: { type: String, default: "Company" },
       locality: { type: String, default: "Locality" },
+      recruiter: { type: String, default: "Recruiter" },
+      /** Header name of the sheet column that holds the manager’s email per row. */
+      manager: { type: String, default: "Manager email" },
     },
     matchColumn: { type: String, default: "" },
     matchValues: { type: [String], default: [] },

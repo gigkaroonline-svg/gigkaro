@@ -250,6 +250,16 @@ export async function createApplication(
           err instanceof Error ? err.message : err,
         );
       });
+      void import("../services/outputSheets.js")
+        .then(({ pushApplicationToOutputSheets }) =>
+          pushApplicationToOutputSheets(app._id.toString()),
+        )
+        .catch((err) => {
+          console.error(
+            "Could not push application to output sheets",
+            err instanceof Error ? err.message : err,
+          );
+        });
 
       res.status(201).json({
         application: serializeApplication(app, serializeJob(job)),

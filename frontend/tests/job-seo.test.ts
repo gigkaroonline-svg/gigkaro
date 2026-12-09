@@ -78,7 +78,22 @@ test("job page metadata uses a trimmed description and company image", () => {
   assert.ok(typeof meta.description === "string");
   assert.ok((meta.description as string).length <= 155);
   assert.equal(meta.description, metaDescription(meta.description as string));
+  assert.equal(
+    meta.alternates && "canonical" in meta.alternates
+      ? meta.alternates.canonical
+      : null,
+    "https://www.gigkaro.in/job/bengaluru/koramangala/delivery-partner-560034/",
+  );
+  assert.deepEqual(meta.robots, { index: true, follow: true });
   const images = meta.openGraph && "images" in meta.openGraph ? meta.openGraph.images : null;
   assert.ok(Array.isArray(images));
   assert.equal((images as { url: string }[])[0]?.url, "https://cdn.example.com/swiggy.png");
+});
+
+test("job posting schema url prefers place path", () => {
+  const schema = jobPostingSchema(job);
+  assert.equal(
+    schema.url,
+    "https://www.gigkaro.in/job/bengaluru/koramangala/delivery-partner-560034/",
+  );
 });
