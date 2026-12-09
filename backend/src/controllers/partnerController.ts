@@ -406,6 +406,19 @@ export async function patchSheetFollowUp(
       { $set: { followUpStatus: status, followUpComment: comment } },
     );
 
+    if (status === "No Bike") {
+      void import("../services/outputSheets.js")
+        .then(({ pushSheetNoBikeToOutputSheets }) =>
+          pushSheetNoBikeToOutputSheets(rawId),
+        )
+        .catch((err) => {
+          console.error(
+            "Output sheet No Bike push failed",
+            err instanceof Error ? err.message : err,
+          );
+        });
+    }
+
     res.json({
       ok: true,
       followUpStatus: status,

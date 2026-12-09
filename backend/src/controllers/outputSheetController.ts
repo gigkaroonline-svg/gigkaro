@@ -2,8 +2,6 @@ import type { Response, NextFunction } from "express";
 import { z } from "zod";
 import { OutputSheet } from "../models/OutputSheet.js";
 import {
-  OUTPUT_FILTER_FIELDS,
-  OUTPUT_YES_NO,
   defaultOutputFilters,
   normalizeOutputFilters,
 } from "../data/outputSheetFields.js";
@@ -57,11 +55,8 @@ function serializeOutputSheet(source: {
   };
 }
 
-function filterSummary(filters: { bike: string; licence: string; pan: string }) {
-  return OUTPUT_FILTER_FIELDS.map((field) => {
-    const value = filters[field.key];
-    return `${field.label}: ${value || "Any"}`;
-  }).join(" · ");
+function filterSummary(_filters: { bike: string; licence: string; pan: string }) {
+  return "Non-bike · round-robin across vendor sheets · GigKaro bike=No · Sheet status No Bike";
 }
 
 export async function listOutputSheets(_req: AuthRequest, res: Response, next: NextFunction) {
@@ -69,12 +64,7 @@ export async function listOutputSheets(_req: AuthRequest, res: Response, next: N
     const sources = await OutputSheet.find().sort({ createdAt: -1 }).limit(50);
     res.json({
       sheetsConfigured: sheetsConfigured(),
-      filterOptions: OUTPUT_FILTER_FIELDS.map((field) => ({
-        key: field.key,
-        label: field.label,
-        question: field.question,
-        choices: [...OUTPUT_YES_NO],
-      })),
+      filterOptions: [],
       sheets: sources.map((source) => ({
         ...serializeOutputSheet(source),
         filterSummary: filterSummary(
@@ -94,7 +84,7 @@ export async function createOutputSheet(req: AuthRequest, res: Response, next: N
       res.status(400).json({ error: parsed.error.issues[0]?.message || "Enter the sheet details." });
       return;
     }
-    const filters = normalizeOutputFilters(parsed.data.filters || defaultOutputFilters());
+    const filters = defaultOutputFilters();
     const source = await OutputSheet.create({
       name: parsed.data.name,
       spreadsheetId: parsed.data.spreadsheetId,
@@ -120,18 +110,9 @@ export async function patchOutputSheet(req: AuthRequest, res: Response, next: Ne
       res.status(400).json({ error: parsed.error.issues[0]?.message || "Enter the sheet details." });
       return;
     }
-    const existing = await OutputSheet.findById(req.params.id);
-    if (!existing) {
-      res.status(404).json({ error: "Output sheet not found." });
-      return;
-    }
     const update: Record<string, unknown> = { ...parsed.data };
-    if (parsed.data.filters) {
-      update.filters = normalizeOutputFilters({
-        ...normalizeOutputFilters(existing.filters || defaultOutputFilters()),
-        ...parsed.data.filters,
-      });
-    }
+    // Non-bike output sheets keep a fixed bike=No filter.
+    update.filters = defaultOutputFilters();
     const source = await OutputSheet.findByIdAndUpdate(req.params.id, update, { new: true });
     if (!source) {
       res.status(404).json({ error: "Output sheet not found." });
