@@ -37,18 +37,9 @@ export function normalizeOutputFilters(
 
 /** Fixed columns written to every non-bike output sheet. */
 export const OUTPUT_SHEET_HEADERS = [
-  "Source",
   "Name",
   "Mobile",
-  "Pincode",
-  "PAN available",
   "Bike",
-  "Licence",
-  "Joining",
-  "Status",
-  "Comment",
-  "Job title",
-  "Company",
   "City",
   "Locality",
   "Applied at",
