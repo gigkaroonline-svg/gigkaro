@@ -211,12 +211,7 @@ type StaffAccount = {
 const recruiterStatusOptions = ["Applied", "Contacted", "Interview"] as const;
 
 function navForRole(role?: string | null) {
-  if (role === "hiring_manager") {
-    return adminNav.filter(
-      ([key]) => key === "candidates" || key === "all-applications",
-    );
-  }
-  if (role === "recruiter") {
+  if (role === "hiring_manager" || role === "recruiter") {
     return adminNav.filter(([key]) => key === "all-applications");
   }
   return adminNav;
@@ -258,13 +253,16 @@ function AdminShell({
               </Link>
             ))}
           </nav>
-          <div className="dashboard-sidebar-bottom">
+        </aside>
+        <section className="dashboard-main">
+          {children}
+          <div className="dashboard-main-footer">
             <span className="badge badge-blue">{roleLabel(user?.role)}</span>
             <p>
               {user?.role === "recruiter"
                 ? "Sheet rows with your manager’s email show under All applications."
                 : user?.role === "hiring_manager"
-                  ? "Candidates for your companies, plus sheet rows with your email."
+                  ? "Sheet rows with your email show under All applications."
                   : "Hiring pipeline stored in MongoDB."}
             </p>
             <button
@@ -275,9 +273,6 @@ function AdminShell({
               <LogOut size={14} /> Sign out
             </button>
           </div>
-        </aside>
-        <section className="dashboard-main">
-          {children}
         </section>
       </div>
     </div>
@@ -301,15 +296,14 @@ function AdminPageShimmer() {
               <span key={index} className="shimmer admin-shimmer-nav-item" />
             ))}
           </nav>
-          <div className="dashboard-sidebar-bottom admin-shimmer-bottom">
-            <span className="shimmer shimmer-pill" style={{ width: 72 }} />
-            <span className="shimmer shimmer-line sm" style={{ width: "90%" }} />
-            <span className="shimmer shimmer-line sm" style={{ width: "70%" }} />
-            <span className="shimmer shimmer-line sm" style={{ width: 88 }} />
-          </div>
         </aside>
         <section className="dashboard-main">
           <AdminMainShimmer />
+          <div className="dashboard-main-footer admin-shimmer-bottom">
+            <span className="shimmer shimmer-pill" style={{ width: 72 }} />
+            <span className="shimmer shimmer-line sm" style={{ width: "90%" }} />
+            <span className="shimmer shimmer-line sm" style={{ width: 88 }} />
+          </div>
         </section>
       </div>
       <span className="sr-only">Loading admin dashboard</span>
@@ -1401,11 +1395,30 @@ type CombinedApplication = {
   jobTitle: string;
   recruiterName?: string;
   managerEmail?: string;
+  followUpStatus?: string;
+  followUpComment?: string;
   partnerStatus: string;
   detail: string;
   checks?: { company: string; priority: number; status: string; detail: string }[];
   createdAt: string;
 };
+
+const sheetFollowUpStatuses = [
+  "Applied",
+  "Contacted",
+  "Selected",
+  "Rejected",
+  "RNR",
+  "No Bike",
+  "No Pancard",
+  "Interested",
+  "Callback",
+  "Switch off",
+  "Out of Service",
+  "Busy",
+  "Location Issue",
+  "Other",
+] as const;
 
 function AllApplications() {
   const { user } = useAuth();
@@ -1419,6 +1432,11 @@ function AllApplications() {
   const [error, setError] = useState("");
   const [vahanOptions, setVahanOptions] = useState<string[]>([]);
   const [vahanCities, setVahanCities] = useState<string[]>([]);
+  const [statusRow, setStatusRow] = useState<CombinedApplication | null>(null);
+  const [statusValue, setStatusValue] = useState<string>("Applied");
+  const [statusComment, setStatusComment] = useState("");
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusError, setStatusError] = useState("");
   const canReassignPartner = isAdmin;
   const pageSize = 10;
 
@@ -1510,6 +1528,53 @@ function AllApplications() {
     }
   }
 
+  function openStatusEditor(row: CombinedApplication) {
+    if (row.source !== "sheet") return;
+    setStatusRow(row);
+    setStatusValue(row.followUpStatus || "Applied");
+    setStatusComment(row.followUpComment || "");
+    setStatusError("");
+  }
+
+  async function saveFollowUp(event: React.FormEvent) {
+    event.preventDefault();
+    if (!statusRow) return;
+    if (statusValue === "Other" && !statusComment.trim()) {
+      setStatusError("Comment is required when status is Other.");
+      return;
+    }
+    setStatusSaving(true);
+    setStatusError("");
+    try {
+      await api("/admin/all-applications/follow-up", {
+        method: "PATCH",
+        body: JSON.stringify({
+          id: statusRow.id,
+          status: statusValue,
+          comment: statusComment.trim(),
+        }),
+      });
+      setRows((current) =>
+        current.map((row) =>
+          row.id === statusRow.id
+            ? {
+                ...row,
+                followUpStatus: statusValue,
+                followUpComment: statusComment.trim(),
+              }
+            : row,
+        ),
+      );
+      setStatusRow(null);
+    } catch (err) {
+      setStatusError(
+        err instanceof ApiError ? err.message : "Could not update status.",
+      );
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
   const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const rangeEnd = Math.min(page * pageSize, total);
 
@@ -1544,41 +1609,97 @@ function AllApplications() {
         </p>
       )}
       <div className="table-wrap">
-        <table className="data-table">
+        <table className={`data-table all-apps-table${isAdmin ? "" : " all-apps-manager-view"}`}>
           <thead>
             <tr>
-              <th>Source</th>
+              {isAdmin ? <th>Source</th> : null}
               <th>Candidate</th>
               <th>Mobile</th>
-              <th>Company</th>
+              {isAdmin ? <th>Company</th> : null}
               <th>Place</th>
-              <th>Recruiter</th>
-              <th>Manager</th>
+              {isAdmin ? <th>Recruiter</th> : null}
+              {isAdmin ? <th>Manager</th> : null}
+              <th>Status</th>
               <th>Partner</th>
               <th>Added</th>
+              <th>Comment</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td data-label="Source">
-                  {row.source === "sheet" ? "Sheet" : "GigKaro"}
-                  {row.sheetName && <div className="muted">{row.sheetName}</div>}
+                {isAdmin ? (
+                  <td data-label="Source">
+                    <div>
+                      {row.source === "sheet" ? "Sheet" : "GigKaro"}
+                      {row.sheetName && <div className="muted">{row.sheetName}</div>}
+                    </div>
+                  </td>
+                ) : null}
+                <td data-label="Candidate" className="all-apps-candidate">
+                  <div>
+                    <strong>{row.name || "—"}</strong>
+                    {row.jobTitle && <div className="muted">{row.jobTitle}</div>}
+                    {row.mobile ? (
+                      <a className="all-apps-mobile-link" href={`tel:${row.mobile}`}>
+                        {row.mobile}
+                      </a>
+                    ) : null}
+                    <div className="muted all-apps-place-line">
+                      {[row.locality, row.city].filter(Boolean).join(", ") || "—"}
+                    </div>
+                    {row.createdAt ? (
+                      <div className="muted all-apps-added-line">
+                        {new Date(row.createdAt).toLocaleString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
                 </td>
-                <td data-label="Candidate">
-                  <strong>{row.name || "—"}</strong>
-                  {row.jobTitle && <div className="muted">{row.jobTitle}</div>}
+                <td data-label="Mobile" className="all-apps-desktop-only">
+                  {row.mobile ? (
+                    <a href={`tel:${row.mobile}`}>{row.mobile}</a>
+                  ) : (
+                    "—"
+                  )}
                 </td>
-                <td data-label="Mobile">{row.mobile || "—"}</td>
-                <td data-label="Company">{row.company || "—"}</td>
-                <td data-label="Place">
+                {isAdmin ? (
+                  <td data-label="Company">
+                    <div>{row.company || "—"}</div>
+                  </td>
+                ) : null}
+                <td data-label="Place" className="all-apps-desktop-only">
                   {[row.locality, row.city].filter(Boolean).join(", ") || "—"}
                 </td>
-                <td data-label="Recruiter">
-                  {row.source === "sheet" ? row.recruiterName || "—" : "—"}
-                </td>
-                <td data-label="Manager">
-                  {row.source === "sheet" ? row.managerEmail || "—" : "—"}
+                {isAdmin ? (
+                  <td data-label="Recruiter">
+                    <div>{row.source === "sheet" ? row.recruiterName || "—" : "—"}</div>
+                  </td>
+                ) : null}
+                {isAdmin ? (
+                  <td data-label="Manager">
+                    <div className="all-apps-manager">
+                      {row.source === "sheet" ? row.managerEmail || "—" : "—"}
+                    </div>
+                  </td>
+                ) : null}
+                <td data-label="Status" className="all-apps-status">
+                  {row.source === "sheet" ? (
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      onClick={() => openStatusEditor(row)}
+                    >
+                      {row.followUpStatus || "Applied"}
+                    </button>
+                  ) : (
+                    "—"
+                  )}
                 </td>
                 <td data-label="Partner">
                   <PartnerChecksSummary
@@ -1597,22 +1718,114 @@ function AllApplications() {
                     }
                   />
                 </td>
-                <td data-label="Added">
-                  {row.createdAt
-                    ? new Date(row.createdAt).toLocaleString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : "—"}
+                <td data-label="Added" className="all-apps-desktop-only">
+                  <div>
+                    {row.createdAt
+                      ? new Date(row.createdAt).toLocaleString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : "—"}
+                  </div>
+                </td>
+                <td
+                  data-label="Comment"
+                  className={`all-apps-comment${
+                    row.source === "sheet" && !row.followUpComment
+                      ? " all-apps-comment-empty"
+                      : ""
+                  }`}
+                >
+                  {row.source === "sheet" && row.followUpComment ? (
+                    <div className="stack" style={{ gap: "0.35rem" }}>
+                      <span>{row.followUpComment}</span>
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => openStatusEditor(row)}
+                      >
+                        Edit comment
+                      </button>
+                    </div>
+                  ) : row.source === "sheet" ? null : (
+                    "—"
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <Dialog
+        open={!!statusRow}
+        onOpenChange={(open) => {
+          if (open || statusSaving) return;
+          setStatusRow(null);
+          setStatusError("");
+        }}
+      >
+        <DialogContent className="staff-user-dialog">
+          <DialogTitle>Update status</DialogTitle>
+          <DialogDescription>
+            Set the outreach status for {statusRow?.name || "this candidate"}. Comment is
+            required when status is Other.
+          </DialogDescription>
+          <form onSubmit={saveFollowUp} className="stack">
+            <div className="form-field">
+              <label htmlFor="follow-up-status">Status</label>
+              <select
+                id="follow-up-status"
+                value={statusValue}
+                onChange={(event) => setStatusValue(event.target.value)}
+                required
+              >
+                {sheetFollowUpStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="follow-up-comment">
+                Comment{statusValue === "Other" ? " (required)" : ""}
+              </label>
+              <textarea
+                id="follow-up-comment"
+                value={statusComment}
+                onChange={(event) => setStatusComment(event.target.value)}
+                rows={4}
+                placeholder="Add a note about this candidate"
+                required={statusValue === "Other"}
+              />
+            </div>
+            {statusError && (
+              <p className="field-error" role="alert">
+                {statusError}
+              </p>
+            )}
+            <div className="row">
+              <button
+                type="button"
+                className="button"
+                disabled={statusSaving}
+                onClick={() => {
+                  setStatusRow(null);
+                  setStatusError("");
+                }}
+              >
+                Cancel
+              </button>
+              <button className="button button-primary" disabled={statusSaving}>
+                {statusSaving ? "Saving…" : "Save status"}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
       {!loading && !rows.length && !error && (
         <EmptyState
           title="No applications yet"
@@ -4329,13 +4542,9 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
   const visibleView =
     user.role === "admin"
       ? view
-      : user.role === "hiring_manager"
-        ? view === "all-applications" || view === "candidates"
-          ? view
-          : "candidates"
-        : user.role === "recruiter"
-          ? "all-applications"
-          : "";
+      : user.role === "hiring_manager" || user.role === "recruiter"
+        ? "all-applications"
+        : "";
 
   if (!visibleView) {
     return (

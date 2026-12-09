@@ -5439,6 +5439,35 @@ details p {
 }
 .dashboard-main {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.all-apps-table .all-apps-mobile-link,
+.all-apps-table .all-apps-place-line,
+.all-apps-table .all-apps-added-line {
+  display: none;
+}
+.dashboard-main-footer {
+  border-top: 1px solid #e3eaf4;
+  margin-top: 8px;
+  padding: 18px 4px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.dashboard-main-footer p {
+  font-size: 10px;
+  color: #8092ab;
+  line-height: 1.8;
+  margin: 0;
+  flex: 1 1 180px;
+}
+.dashboard-main-footer .text-link {
+  font-size: 9px;
+  line-height: 1.6;
+  margin-left: auto;
 }
 .dashboard-heading {
   display: flex;
@@ -6184,12 +6213,21 @@ details p {
   }
   .workspace-brand,
   .dashboard-sidebar-bottom .badge,
-  .dashboard-sidebar-bottom p {
+  .dashboard-sidebar-bottom p,
+  .dashboard-main-footer .badge,
+  .dashboard-main-footer p {
     display: none;
   }
   .dashboard-sidebar-bottom {
     display: block;
     margin-top: 4px;
+  }
+  .dashboard-main-footer {
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .dashboard-main-footer .text-link {
+    margin-left: 0;
   }
   .dashboard-sidebar,
   .account-sidebar {
@@ -6330,6 +6368,74 @@ details p {
   .account-main table td > * {
     grid-column: 2;
     min-width: 0;
+  }
+  .all-apps-table tr {
+    padding: 12px 0 10px;
+  }
+  .all-apps-table td {
+    grid-template-columns: 88px minmax(0, 1fr);
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .all-apps-table td.all-apps-candidate {
+    display: block;
+    border-bottom: 1px solid #eef2f7;
+    margin: 0 0 6px;
+    padding: 4px 12px 10px;
+  }
+  .all-apps-table td.all-apps-candidate::before {
+    display: none;
+  }
+  .all-apps-table td.all-apps-candidate > * {
+    display: grid;
+    gap: 4px;
+    grid-column: auto;
+  }
+  .all-apps-table td.all-apps-candidate strong {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .all-apps-table .all-apps-mobile-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    font-weight: 600;
+    color: #1d4f91;
+    text-decoration: none;
+  }
+  .all-apps-table .all-apps-place-line,
+  .all-apps-table .all-apps-added-line {
+    display: block;
+    font-size: 12px;
+  }
+  .all-apps-table .all-apps-desktop-only {
+    display: none !important;
+  }
+  .all-apps-table td.all-apps-status {
+    display: block;
+    padding-top: 10px;
+  }
+  .all-apps-table td.all-apps-status::before {
+    display: none;
+  }
+  .all-apps-table td.all-apps-comment {
+    display: block;
+    padding-top: 4px;
+  }
+  .all-apps-table td.all-apps-comment::before {
+    display: none;
+  }
+  .all-apps-table td.all-apps-comment-empty {
+    display: none !important;
+  }
+  .all-apps-table td.all-apps-status .button {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+  }
+  .all-apps-table .all-apps-manager {
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .dashboard-main table td select,
   .data-panel table td select,
