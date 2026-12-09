@@ -3027,25 +3027,11 @@ function PartnerSheets() {
   );
 }
 
-type OutputFilterOption = {
-  key: "bike" | "licence" | "pan";
-  label: string;
-  question: string;
-  choices: string[];
-};
-
-type OutputFilters = {
-  bike: string;
-  licence: string;
-  pan: string;
-};
-
 type OutputSheet = {
   id: string;
   name: string;
   spreadsheetId: string;
   tab: string;
-  filters: OutputFilters;
   filterSummary?: string;
   active: boolean;
   lastError: string;
@@ -3054,16 +3040,12 @@ type OutputSheet = {
   exportedCount: number;
 };
 
-const emptyOutputFilters: OutputFilters = { bike: "", licence: "", pan: "" };
-
 function OutputSheets() {
   const [sheets, setSheets] = useState<OutputSheet[]>([]);
-  const [filterOptions, setFilterOptions] = useState<OutputFilterOption[]>([]);
   const [configured, setConfigured] = useState(true);
   const [name, setName] = useState("");
   const [spreadsheetId, setSpreadsheetId] = useState("");
   const [tab, setTab] = useState("Sheet1");
-  const [filters, setFilters] = useState<OutputFilters>(emptyOutputFilters);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<OutputSheet | null>(null);
@@ -3076,11 +3058,9 @@ function OutputSheets() {
     try {
       const data = await api<{
         sheetsConfigured: boolean;
-        filterOptions: OutputFilterOption[];
         sheets: OutputSheet[];
       }>("/admin/output-sheets");
       setSheets(data.sheets);
-      setFilterOptions(data.filterOptions || []);
       setConfigured(data.sheetsConfigured);
       setError("");
     } catch (err) {
@@ -3096,7 +3076,6 @@ function OutputSheets() {
     setName("");
     setSpreadsheetId("");
     setTab("Sheet1");
-    setFilters(emptyOutputFilters);
     setEditingId(null);
   }
 
@@ -3111,11 +3090,6 @@ function OutputSheets() {
     setName(sheet.name);
     setSpreadsheetId(sheet.spreadsheetId);
     setTab(sheet.tab);
-    setFilters({
-      bike: sheet.filters?.bike || "",
-      licence: sheet.filters?.licence || "",
-      pan: sheet.filters?.pan || "",
-    });
     setError("");
     setAddOpen(true);
   }
@@ -3131,7 +3105,6 @@ function OutputSheets() {
           name,
           spreadsheetId,
           tab,
-          filters,
           active: editingId
             ? sheets.find((sheet) => sheet.id === editingId)?.active !== false
             : true,
@@ -3154,7 +3127,9 @@ function OutputSheets() {
       await api(`/admin/output-sheets/${id}/push`, { method: "POST" });
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not push GigKaro data to that sheet.");
+      setError(
+        err instanceof ApiError ? err.message : "Could not push non-bike candidates to that sheet.",
+      );
       await load();
     } finally {
       setPushingId(null);
@@ -3176,30 +3151,6 @@ function OutputSheets() {
     }
   }
 
-  const filtersUi =
-    filterOptions.length > 0
-      ? filterOptions
-      : ([
-          {
-            key: "bike" as const,
-            label: "Bike",
-            question: "Do you have a bike?",
-            choices: ["Yes", "No"],
-          },
-          {
-            key: "licence" as const,
-            label: "Licence",
-            question: "Do you have a driving licence?",
-            choices: ["Yes", "No"],
-          },
-          {
-            key: "pan" as const,
-            label: "PAN available",
-            question: "Do you have a PAN card?",
-            choices: ["Yes", "No"],
-          },
-        ] satisfies OutputFilterOption[]);
-
   return (
     <section className="panel stack">
       <div className="row spread">
@@ -3209,9 +3160,8 @@ function OutputSheets() {
         </button>
       </div>
       <p className="muted">
-        Push GigKaro applications into Google Sheets. Choose Yes or No for bike, licence, and PAN —
-        only matching applications are sent. Share each sheet with the storage service account as an
-        editor.
+        Pushes GigKaro bike = No and sheet No Bike rows. With multiple sheets, each candidate goes
+        to one sheet only (round-robin). Share each sheet with the service account; use a blank tab.
       </p>
       {!configured && (
         <p className="field-error" role="alert">
@@ -3236,7 +3186,8 @@ function OutputSheets() {
                 {sheet.exportedCount ? ` · ${sheet.exportedCount} applications tracked` : ""}
               </div>
               <div className="muted">
-                {sheet.filterSummary || "Bike: Any · Licence: Any · PAN available: Any"}
+                {sheet.filterSummary ||
+                  "Non-bike · round-robin across vendor sheets · GigKaro bike=No · Sheet status No Bike"}
               </div>
               {sheet.lastPushedAt && (
                 <div className="muted">
@@ -3282,7 +3233,7 @@ function OutputSheets() {
       {!sheets.length && !error && (
         <EmptyState
           title="No output sheets yet"
-          description="Add a Google Sheet and set Yes/No filters so matching GigKaro applications are pushed there."
+          description="Add a Google Sheet to receive non-bike GigKaro applications and sheet candidates marked No Bike."
         />
       )}
       <Dialog
@@ -3297,9 +3248,8 @@ function OutputSheets() {
       >
         <DialogContent className="staff-user-dialog">
           <DialogTitle>{editingId ? "Edit output sheet" : "Add output sheet"}</DialogTitle>
-          <DialogDescription>
-            Share the sheet with the storage service account as an editor. Pick Yes or No for bike,
-            licence, and PAN — only applications with those answers are pushed.
+          <DialogDescription className="sr-only">
+            Add or edit an output sheet destination.
           </DialogDescription>
           <form onSubmit={saveSheet} className="stack">
             <div className="form-field">
@@ -3329,28 +3279,6 @@ function OutputSheets() {
                 required
               />
             </div>
-            {filtersUi.map((field) => (
-              <div className="form-field" key={field.key}>
-                <label htmlFor={`output-filter-${field.key}`}>{field.question}</label>
-                <select
-                  id={`output-filter-${field.key}`}
-                  value={filters[field.key]}
-                  onChange={(event) =>
-                    setFilters((current) => ({
-                      ...current,
-                      [field.key]: event.target.value,
-                    }))
-                  }
-                >
-                  <option value="">Any</option>
-                  {field.choices.map((choice) => (
-                    <option key={choice} value={choice}>
-                      {choice}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
             {error && addOpen && (
               <p className="field-error" role="alert">
                 {error}
@@ -3373,7 +3301,7 @@ function OutputSheets() {
         <DialogContent className="staff-user-dialog">
           <DialogTitle>Remove this output sheet?</DialogTitle>
           <DialogDescription>
-            {pendingRemove?.name} will stop receiving GigKaro applications. Rows already in Google
+            {pendingRemove?.name} will stop receiving non-bike candidates. Rows already in Google
             Sheets stay there.
           </DialogDescription>
           {error && pendingRemove && (

@@ -11,7 +11,10 @@ const outputSheetSchema = new Schema(
     name: { type: String, required: true },
     spreadsheetId: { type: String, required: true },
     tab: { type: String, required: true },
-    /** Empty string = any. Yes/No filters which GigKaro applications are pushed. */
+    /**
+     * Legacy Yes/No filters. Output sheets now always push non-bike candidates
+     * (GigKaro bike=No + sheet status No Bike); bike is forced to No on save.
+     */
     filters: {
       bike: yesNoFilter,
       licence: yesNoFilter,
