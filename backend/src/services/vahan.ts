@@ -146,12 +146,19 @@ export async function submitReferral(input: {
         recommendationHistoryId?: string;
         scheduledInterviewId?: string;
         userID?: string;
+        status?: boolean;
       };
     };
     message?: string;
   };
+  const uniquenessStatus =
+    typeof data.data?.uniquenessStatus === "boolean"
+      ? data.data.uniquenessStatus
+      : typeof data.data?.result?.status === "boolean"
+        ? data.data.result.status
+        : undefined;
   return {
-    uniquenessStatus: data.data?.uniquenessStatus,
+    uniquenessStatus,
     uniquenessMessage: data.data?.uniquenessMessage || "",
     recommendationHistoryId: data.data?.result?.recommendationHistoryId || "",
     scheduledInterviewId: data.data?.result?.scheduledInterviewId || "",
@@ -168,12 +175,30 @@ export async function riderDetails(phone: string, company: string) {
   })) as {
     success?: boolean;
     message?: string;
-    data?: Array<{ phoneNumber?: string; status?: string; companyName?: string }>;
+    data?: Array<{
+      phoneNumber?: string;
+      status?: string;
+      companyName?: string;
+      referralDate?: string;
+      status_date?: string;
+    }>;
   };
   const rows = data.data || [];
+  const phoneDigits = String(phone || "").replace(/\D/g, "");
+  const companyKey = String(company || "").trim().toLowerCase();
   return (
-    rows.find((row) => String(row.phoneNumber || "") === phone) ||
-    rows.find((row) => String(row.companyName || "").toLowerCase() === company.toLowerCase()) ||
+    rows.find((row) => {
+      const rowPhone = String(row.phoneNumber || "").replace(/\D/g, "");
+      const rowCompany = String(row.companyName || "").trim().toLowerCase();
+      return (
+        rowPhone === phoneDigits &&
+        (!companyKey || !rowCompany || rowCompany === companyKey)
+      );
+    }) ||
+    rows.find((row) => String(row.phoneNumber || "").replace(/\D/g, "") === phoneDigits) ||
+    rows.find(
+      (row) => String(row.companyName || "").trim().toLowerCase() === companyKey,
+    ) ||
     rows[0] ||
     null
   );

@@ -63,6 +63,13 @@ export const env = {
     1,
     Math.min(100, Number(process.env.GOOGLE_INDEXING_BATCH_SIZE || 50) || 50),
   ),
+  /** API key for client access to non-bike output candidates. */
+  outputClientApiKey: (process.env.OUTPUT_CLIENT_API_KEY || "").trim(),
+  /** Max client API requests per key per rolling minute (default 60). */
+  outputClientRateLimitPerMin: Math.max(
+    1,
+    Math.min(120, Number(process.env.OUTPUT_CLIENT_RATE_LIMIT_PER_MIN || 60) || 60),
+  ),
 };
 
 export function isAdminIdentifier(mobile?: string, email?: string) {

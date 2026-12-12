@@ -43,13 +43,13 @@ export const categories: Category[] = [
     icon: "Settings",
     color: "green",
   },
-  {
-    id: "machine-operator",
-    title: "Machine Operators",
-    subtitle: "Run machines on the shop floor",
-    icon: "Cog",
-    color: "slate",
-  },
+  // {
+  //   id: "machine-operator",
+  //   title: "Machine Operators",
+  //   subtitle: "Run machines on the shop floor",
+  //   icon: "Cog",
+  //   color: "slate",
+  // },
   {
     id: "factory",
     title: "Production & Factory Workers",
@@ -57,13 +57,13 @@ export const categories: Category[] = [
     icon: "Factory",
     color: "rose",
   },
-  {
-    id: "fitter-welder",
-    title: "Fitters & Welders",
-    subtitle: "Fabrication, fitting and welding",
-    icon: "Flame",
-    color: "orange",
-  },
+  // {
+  //   id: "fitter-welder",
+  //   title: "Fitters & Welders",
+  //   subtitle: "Fabrication, fitting and welding",
+  //   icon: "Flame",
+  //   color: "orange",
+  // },
   {
     id: "field",
     title: "Field Service Workers",
@@ -71,20 +71,20 @@ export const categories: Category[] = [
     icon: "MapPinned",
     color: "rose",
   },
-  {
-    id: "telecaller",
-    title: "Telecallers",
-    subtitle: "Call customers, support and sell",
-    icon: "Headset",
-    color: "blue",
-  },
-  {
-    id: "construction",
-    title: "Construction Workers",
-    subtitle: "Build sites, daily and contract work",
-    icon: "HardHat",
-    color: "amber",
-  },
+  // {
+  //   id: "telecaller",
+  //   title: "Telecallers",
+  //   subtitle: "Call customers, support and sell",
+  //   icon: "Headset",
+  //   color: "blue",
+  // },
+  // {
+  //   id: "construction",
+  //   title: "Construction Workers",
+  //   subtitle: "Build sites, daily and contract work",
+  //   icon: "HardHat",
+  //   color: "amber",
+  // },
 ];
 
 /** Maps retired category ids (food, commerce, ev) to the card that now covers them. */

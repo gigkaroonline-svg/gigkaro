@@ -27,6 +27,12 @@ const partnerLeadSchema = new Schema(
       index: true,
     },
     partnerStatus: { type: String, default: "" },
+    /** uniquenessStatus from basicFormSubmit (not the final riderDetails result). */
+    submitStatus: {
+      type: String,
+      enum: ["", "unique", "not_unique"],
+      default: "",
+    },
     recommendationHistoryId: { type: String, default: "" },
     scheduledInterviewId: { type: String, default: "" },
     partnerUserId: { type: String, default: "" },

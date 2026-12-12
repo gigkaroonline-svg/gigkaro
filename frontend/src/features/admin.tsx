@@ -153,6 +153,7 @@ type AdminApplication = {
     company: string;
     priority: number;
     status: string;
+    submitStatus?: string;
     detail: string;
   }[];
 };
@@ -1119,7 +1120,7 @@ function partnerTone(status?: string) {
 }
 
 function partnerLabel(status?: string) {
-  if (status === "queued" || status === "waiting") return "Checking";
+  if (status === "queued" || status === "waiting") return "Pending";
   if (status === "unique") return "Unique";
   if (status === "not_unique") return "Already referred";
   if (status === "needs_locality") return "Needs locality";
@@ -1127,10 +1128,68 @@ function partnerLabel(status?: string) {
   return "—";
 }
 
-function shortPartnerDetail(detail: string, max = 48) {
-  const text = detail.trim().replace(/\s+/g, " ");
-  if (text.length <= max) return text;
-  return `${text.slice(0, max - 1).trimEnd()}…`;
+function partnerSubmitLabel(status?: string, pollStatus?: string) {
+  if (status === "unique") return "Unique";
+  if (status === "not_unique") return "Already referred";
+  // Older leads settled before submitStatus was stored — fall back to poll.
+  if (!status && (pollStatus === "unique" || pollStatus === "not_unique")) {
+    return partnerLabel(pollStatus);
+  }
+  if (pollStatus === "queued" || pollStatus === "waiting") return "Pending";
+  return "—";
+}
+
+function PartnerDualStatus({
+  status,
+  submitStatus,
+}: {
+  status?: string;
+  submitStatus?: string;
+}) {
+  const submitDisplay =
+    submitStatus ||
+    (status === "unique" || status === "not_unique" ? status : "");
+  return (
+    <div className="partner-dual-status">
+      <div className="partner-status-row">
+        <span className="partner-status-key">Submit</span>
+        <span
+          className={`partner-status-value ${partnerTone(submitDisplay || (status === "queued" || status === "waiting" ? "waiting" : ""))}`}
+        >
+          {partnerSubmitLabel(submitStatus, status)}
+        </span>
+      </div>
+      <div className="partner-status-row">
+        <span className="partner-status-key">Poll</span>
+        <span className={`partner-status-value ${partnerTone(status)}`}>
+          {partnerLabel(status)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function PartnerCheckLine({
+  index,
+  company,
+  status,
+  submitStatus,
+}: {
+  index?: number;
+  company?: string;
+  status?: string;
+  submitStatus?: string;
+}) {
+  const prefix =
+    typeof index === "number" && company
+      ? `${index + 1}. ${company}`
+      : company || "";
+  return (
+    <div className="partner-check-line">
+      {prefix ? <div className="partner-check-company">{prefix}</div> : null}
+      <PartnerDualStatus status={status} submitStatus={submitStatus} />
+    </div>
+  );
 }
 
 function PartnerChecksSummary({
@@ -1151,7 +1210,13 @@ function PartnerChecksSummary({
   city?: string;
   status?: string;
   detail?: string;
-  checks?: { company: string; priority: number; status: string; detail: string }[];
+  checks?: {
+    company: string;
+    priority: number;
+    status: string;
+    submitStatus?: string;
+    detail: string;
+  }[];
   canReassign?: boolean;
   vahanOptions?: string[];
   vahanCities?: string[];
@@ -1199,17 +1264,21 @@ function PartnerChecksSummary({
   if (!list.length && !summaryStatus && !summaryDetail && !allowReassign) {
     return <>—</>;
   }
+  const primary = list[0];
+  const rest = list.slice(1);
   return (
     <div className="partner-cell">
       <div className="partner-cell-summary">
-        <div>
-          <span className={partnerTone(summaryStatus)}>
-            {partnerLabel(summaryStatus) || "—"}
-          </span>
-          {!open && summaryDetail && (
-            <div className="muted partner-detail-short" title={summaryDetail}>
-              {shortPartnerDetail(summaryDetail)}
-            </div>
+        <div className="partner-cell-main">
+          {primary ? (
+            <PartnerCheckLine
+              index={0}
+              company={primary.company}
+              status={primary.status}
+              submitStatus={primary.submitStatus}
+            />
+          ) : (
+            <PartnerCheckLine status={summaryStatus} />
           )}
         </div>
         {allowReassign && (
@@ -1224,7 +1293,7 @@ function PartnerChecksSummary({
           </div>
         )}
       </div>
-      {list.length > 1 && (
+      {rest.length > 0 && (
         <button
           type="button"
           className={`partner-checks-toggle${open ? " is-open" : ""}`}
@@ -1235,18 +1304,16 @@ function PartnerChecksSummary({
           <ChevronDown size={14} aria-hidden />
         </button>
       )}
-      {open && list.length > 1 ? (
+      {open && rest.length > 0 ? (
         <ul className="partner-checks">
-          {list.map((item, index) => (
+          {rest.map((item, index) => (
             <li key={`${item.priority}-${item.company}`}>
-              <div>
-                {`${index + 1}. `}
-                {item.company} ·{" "}
-                <span className={partnerTone(item.status)}>
-                  {partnerLabel(item.status)}
-                </span>
-              </div>
-              {item.detail && <div className="muted">{item.detail}</div>}
+              <PartnerCheckLine
+                index={index + 1}
+                company={item.company}
+                status={item.status}
+                submitStatus={item.submitStatus}
+              />
             </li>
           ))}
         </ul>
@@ -1399,7 +1466,13 @@ type CombinedApplication = {
   followUpComment?: string;
   partnerStatus: string;
   detail: string;
-  checks?: { company: string; priority: number; status: string; detail: string }[];
+  checks?: {
+    company: string;
+    priority: number;
+    status: string;
+    submitStatus?: string;
+    detail: string;
+  }[];
   createdAt: string;
 };
 
@@ -2304,26 +2377,20 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                   <ul className="partner-checks">
                     {detail.partnerChecks.map((item, index) => (
                       <li key={`${item.priority}-${item.company}`}>
-                        <div>
-                          {`${index + 1}. `}
-                          {item.company} ·{" "}
-                          <span className={partnerTone(item.status)}>
-                            {partnerLabel(item.status)}
-                          </span>
-                        </div>
-                        {item.detail && <div className="muted">{item.detail}</div>}
+                        <PartnerCheckLine
+                          index={index}
+                          company={item.company}
+                          status={item.status}
+                          submitStatus={item.submitStatus}
+                        />
                       </li>
                     ))}
                   </ul>
                 ) : detail.partnerCheck ? (
-                  <div>
-                    <span className={partnerTone(detail.partnerCheck.status)}>
-                      {partnerLabel(detail.partnerCheck.status)}
-                    </span>
-                    {detail.partnerCheck.detail && (
-                      <div className="muted">{detail.partnerCheck.detail}</div>
-                    )}
-                  </div>
+                  <PartnerCheckLine
+                    company={detail.partnerCheck.clientName}
+                    status={detail.partnerCheck.status}
+                  />
                 ) : (
                   <strong>—</strong>
                 )}
@@ -2419,25 +2486,19 @@ function PartnerCell({
   ]);
 
   const summaryStatus = checks[0]?.status || check?.status || "";
-  const summaryDetail =
-    checks[0]?.detail ||
-    check?.detail ||
-    (check?.clientName ? `Unique for ${check.clientName}` : "");
   const hasPartner = Boolean(check || checks.length);
   if (!hasPartner && !canFix) return <>—</>;
   return (
     <div className="partner-cell">
       {hasPartner ? (
         <div className="partner-cell-summary">
-          <div>
-            <span className={partnerTone(summaryStatus)}>
-              {partnerLabel(summaryStatus)}
-            </span>
-            {!open && summaryDetail && (
-              <div className="muted partner-detail-short" title={summaryDetail}>
-                {shortPartnerDetail(summaryDetail)}
-              </div>
-            )}
+          <div className="partner-cell-main">
+            <PartnerCheckLine
+              index={0}
+              company={checks[0]?.company || check?.clientName}
+              status={summaryStatus}
+              submitStatus={checks[0]?.submitStatus}
+            />
           </div>
           <div className="partner-cell-actions">
             {canFix && (
@@ -2480,16 +2541,14 @@ function PartnerCell({
       )}
       {open && checks.length > 1 ? (
         <ul className="partner-checks">
-          {checks.map((item, index) => (
+          {checks.slice(1).map((item, index) => (
             <li key={`${item.priority}-${item.company}`}>
-              <div>
-                {`${index + 1}. `}
-                {item.company} ·{" "}
-                <span className={partnerTone(item.status)}>
-                  {partnerLabel(item.status)}
-                </span>
-              </div>
-              {item.detail && <div className="muted">{item.detail}</div>}
+              <PartnerCheckLine
+                index={index + 1}
+                company={item.company}
+                status={item.status}
+                submitStatus={item.submitStatus}
+              />
             </li>
           ))}
         </ul>
@@ -3916,7 +3975,7 @@ function AdminCompanies() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="SwiftBox"
+              placeholder="Company name"
             />
           </div>
           <div className="form-field company-logo-field">

@@ -37,22 +37,34 @@ async function checkTargets(fallback: string | null) {
 
 type LeadStatus = PartnerLeadDoc["status"];
 
+function submitStatusLabel(value?: string) {
+  if (value === "unique") return "Unique";
+  if (value === "not_unique") return "Already referred";
+  return "—";
+}
+
+function pollStatusLabel(status: LeadStatus) {
+  if (status === "unique") return "Unique";
+  if (status === "not_unique") return "Already referred";
+  if (status === "queued" || status === "waiting") return "Pending";
+  if (status === "needs_locality") return "Needs locality";
+  if (status === "failed") return "Check failed";
+  return "—";
+}
+
 function applicationView(lead: {
   status: LeadStatus;
   clientName: string;
   partnerStatus?: string;
+  submitStatus?: string;
   lastError?: string;
 }) {
+  const submit = submitStatusLabel(lead.submitStatus);
+  const poll = pollStatusLabel(lead.status);
   const detail =
-    lead.status === "unique"
-      ? `Unique for ${lead.clientName}`
-      : lead.status === "not_unique"
-        ? lead.partnerStatus
-          ? `${lead.partnerStatus} at ${lead.clientName}`
-          : `Already referred to ${lead.clientName}`
-        : lead.status === "queued" || lead.status === "waiting"
-          ? `Checking with ${lead.clientName}.`
-          : lead.lastError || "";
+    lead.status === "failed" && lead.lastError
+      ? lead.lastError
+      : `Submit: ${submit} · Poll: ${poll}`;
   return {
     status: lead.status,
     clientName: lead.clientName,
@@ -228,6 +240,7 @@ async function rememberLead(input: {
   // so we do not submit the same rider twice across GigKaro vs sheet.
   let status: LeadStatus = input.status;
   let partnerStatus = "";
+  let submitStatus = "";
   let lastError = input.lastError || "";
   let attempts = 0;
   let recommendationHistoryId = "";
@@ -239,11 +252,13 @@ async function rememberLead(input: {
     if (sibling.status === "unique" || sibling.status === "not_unique") {
       status = sibling.status;
       partnerStatus = sibling.partnerStatus || "";
+      submitStatus = sibling.submitStatus || "";
       checkedAt = sibling.checkedAt || undefined;
       lastError = "";
     } else if (sibling.status === "waiting") {
       status = "waiting";
       partnerStatus = sibling.partnerStatus || "";
+      submitStatus = sibling.submitStatus || "";
       recommendationHistoryId = sibling.recommendationHistoryId || "";
       scheduledInterviewId = sibling.scheduledInterviewId || "";
       partnerUserId = sibling.partnerUserId || "";
@@ -279,6 +294,7 @@ async function rememberLead(input: {
       managerKey,
       status,
       partnerStatus,
+      submitStatus,
       recommendationHistoryId,
       scheduledInterviewId,
       partnerUserId,
@@ -394,6 +410,7 @@ async function submitLead(lead: PartnerLeadDoc) {
     if (peer.status === "unique" || peer.status === "not_unique") {
       lead.status = peer.status;
       lead.partnerStatus = peer.partnerStatus || "";
+      lead.submitStatus = peer.submitStatus || lead.submitStatus || "";
       lead.lastError = "";
       lead.checkedAt = peer.checkedAt || new Date();
       lead.set("nextCheckAt", null);
@@ -404,6 +421,7 @@ async function submitLead(lead: PartnerLeadDoc) {
     if (peer.status === "waiting") {
       lead.status = "waiting";
       lead.partnerStatus = peer.partnerStatus || "";
+      lead.submitStatus = peer.submitStatus || lead.submitStatus || "";
       lead.recommendationHistoryId = peer.recommendationHistoryId || "";
       lead.scheduledInterviewId = peer.scheduledInterviewId || "";
       lead.partnerUserId = peer.partnerUserId || "";
@@ -430,19 +448,15 @@ async function submitLead(lead: PartnerLeadDoc) {
     city: lead.city,
     locality: lead.locality,
   });
+  // Keep submit uniqueness for UI, but still poll riderDetails for the final poll status.
+  if (typeof result.uniquenessStatus === "boolean") {
+    lead.submitStatus = result.uniquenessStatus ? "unique" : "not_unique";
+  }
   lead.recommendationHistoryId = result.recommendationHistoryId;
   lead.scheduledInterviewId = result.scheduledInterviewId;
   lead.partnerUserId = result.partnerUserId;
+  lead.partnerStatus = "";
   lead.lastError = "";
-  lead.checkedAt = new Date();
-  lead.nextCheckAt = undefined;
-  if (typeof result.uniquenessStatus === "boolean") {
-    lead.status = result.uniquenessStatus ? "unique" : "not_unique";
-    lead.partnerStatus = result.uniquenessMessage || "";
-    await lead.save();
-    await mirrorLead(lead);
-    return;
-  }
   lead.status = "waiting";
   lead.attempts = 0;
   lead.checkedAt = new Date();
@@ -462,11 +476,11 @@ async function settleLead(lead: PartnerLeadDoc) {
   const raw = String(row?.status || "").trim();
   if (!raw) {
     lead.attempts = (lead.attempts || 0) + 1;
-    lead.lastError = "Uniqueness result is not ready yet.";
+    lead.lastError = "Pending uniqueness from partner.";
     const due = nextRiderCheck(lead);
     if (!due) {
       lead.status = "failed";
-      lead.lastError = "Uniqueness result was not ready.";
+      lead.lastError = "Partner uniqueness stayed pending.";
       lead.nextCheckAt = undefined;
     } else {
       lead.nextCheckAt = due;
@@ -475,8 +489,10 @@ async function settleLead(lead: PartnerLeadDoc) {
     await mirrorLead(lead);
     return;
   }
+  // Final status only from /mitra/oauth/riderDetails (e.g. status: "unique").
+  const normalized = raw.toLowerCase();
   lead.partnerStatus = raw;
-  lead.status = raw.toLowerCase() === "unique" ? "unique" : "not_unique";
+  lead.status = normalized === "unique" ? "unique" : "not_unique";
   lead.lastError = "";
   lead.checkedAt = new Date();
   lead.nextCheckAt = undefined;

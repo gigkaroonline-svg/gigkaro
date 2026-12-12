@@ -6,6 +6,7 @@ import {
   jobCanonicalSlug,
   jobPlaceDisplayName,
   jobPlacePathSegment,
+  jobWithPlaceOverlay,
   slugWithoutPincode,
 } from "@/lib/job-url";
 import { jobPageMetadata } from "@/lib/metadata";
@@ -151,7 +152,9 @@ export async function generateMetadata({
         robots: { index: false, follow: false },
       };
     }
-    return jobPageMetadata(resolved.job);
+    return jobPageMetadata(
+      jobWithPlaceOverlay(resolved.job, resolved.city, resolved.locality),
+    );
   } catch {
     return {
       title: "Job",

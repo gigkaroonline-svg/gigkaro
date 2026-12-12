@@ -12,7 +12,9 @@ async function seed() {
     });
   }
   for (const job of catalogJobs) {
-    await Job.findOneAndUpdate({ slug: job.slug }, job, { upsert: true });
+    const slug = String((job as { slug?: string }).slug || "");
+    if (!slug) continue;
+    await Job.findOneAndUpdate({ slug }, job, { upsert: true });
   }
   console.log(
     `Upserted ${catalogJobs.length} jobs and ${catalogCompanies.length} companies`,

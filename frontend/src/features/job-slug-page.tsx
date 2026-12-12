@@ -7,7 +7,7 @@ import {
   jobPostingSchema,
 } from "@/lib/metadata";
 import { jobFaqItems } from "@/lib/job-copy";
-import { jobPreferredPath } from "@/lib/job-url";
+import { jobPreferredPath, jobWithPlaceOverlay } from "@/lib/job-url";
 import {
   fetchPublicJob,
   fetchPublicJobs,
@@ -55,22 +55,23 @@ export async function JobSlugPage({
       nearby = [];
     }
 
-    const path = jobPreferredPath(job);
+    const placed = jobWithPlaceOverlay(job, placeCity, placeLocality);
+    const path = jobPreferredPath(placed);
     let postingJson = "";
     let breadcrumbJson = "";
     let faqJson = "";
     try {
-      postingJson = JSON.stringify(jobPostingSchema(job));
+      postingJson = JSON.stringify(jobPostingSchema(placed));
       breadcrumbJson = JSON.stringify(
         breadcrumbSchema([
           { name: "Find jobs", path: "/jobs" },
-          ...(job.city
-            ? [{ name: job.city, path: cityPathForJob(job.city) }]
+          ...(placed.city
+            ? [{ name: placed.city, path: cityPathForJob(placed.city) }]
             : []),
-          { name: job.title, path },
+          { name: placed.title, path },
         ]),
       );
-      faqJson = JSON.stringify(faqSchema(jobFaqItems(job)));
+      faqJson = JSON.stringify(faqSchema(jobFaqItems(placed)));
     } catch {
       // Schema is best-effort — never take down the job page.
     }

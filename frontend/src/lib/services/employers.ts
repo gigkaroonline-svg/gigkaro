@@ -3,8 +3,9 @@ import { getJobs } from "./jobs";
 import type { PostedJob } from "@/types";
 export const getEmployers = () => employers;
 export function getEmployerJobs() {
+  const demoIds = new Set(employers.map((e) => e.id));
   return getJobs().filter(
-    (j) => j.companyId === "swift" && j.city === "Bengaluru",
+    (j) => demoIds.has(j.companyId) && j.city === "Bengaluru",
   );
 }
 export const demoApplicants: {
@@ -62,13 +63,14 @@ export function getWorkspaceApplicants(
   },
   employerOnly = false,
 ) {
+  const demoIds = new Set(employers.map((e) => e.id));
   const catalog = [
     ...getJobs(),
     ...state.postedJobs.map((j) => ({
       id: j.id,
       title: j.title,
       pincode: j.pincode,
-      companyId: "swift",
+      companyId: "employer",
       category: j.category,
       locality: j.locality,
     })),
@@ -96,10 +98,14 @@ export function getWorkspaceApplicants(
     };
   });
   return [...seed, ...added]
-    .filter(
-      (a) =>
-        !employerOnly ||
-        catalog.find((j) => j.id === a.jobId)?.companyId === "swift",
-    )
+    .filter((a) => {
+      if (!employerOnly) return true;
+      const companyId = catalog.find((j) => j.id === a.jobId)?.companyId;
+      return (
+        companyId === "employer" ||
+        Boolean(companyId && demoIds.has(companyId)) ||
+        state.postedJobs.some((j) => j.id === a.jobId)
+      );
+    })
     .map((a) => ({ ...a, status: state.statuses[a.id] || a.status }));
 }

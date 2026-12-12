@@ -278,10 +278,10 @@ export function EmployerJobsTable({ limit }: { limit?: number }) {
 export function EmployerPage({ view = "overview" }: { view?: string }) {
   const { state, update, toast } = useDemoStore();
   const [company, setCompany] = useState({
-    name: "SwiftBox",
+    name: "",
     website: "",
     city: "Bengaluru",
-    about: "Local delivery and last-mile hiring.",
+    about: "",
   });
   const [saved, setSaved] = useState(false);
   useEffect(() => {
