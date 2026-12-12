@@ -14,12 +14,12 @@ export const categoryCatalog: {
   { id: "technician", title: "Technicians", subtitle: "Install, repair and service equipment", icon: "Wrench", color: "violet" },
   { id: "electrician-plumber", title: "Electricians & Plumbers", subtitle: "Wiring, fittings and repairs", icon: "PlugZap", color: "orange" },
   { id: "maintenance", title: "Service & Maintenance Workers", subtitle: "Keep sites and facilities running", icon: "Settings", color: "green" },
-  { id: "machine-operator", title: "Machine Operators", subtitle: "Run machines on the shop floor", icon: "Cog", color: "slate" },
+  // { id: "machine-operator", title: "Machine Operators", subtitle: "Run machines on the shop floor", icon: "Cog", color: "slate" },
   { id: "factory", title: "Production & Factory Workers", subtitle: "Steady shifts on production lines", icon: "Factory", color: "rose" },
-  { id: "fitter-welder", title: "Fitters & Welders", subtitle: "Fabrication, fitting and welding", icon: "Flame", color: "orange" },
+  // { id: "fitter-welder", title: "Fitters & Welders", subtitle: "Fabrication, fitting and welding", icon: "Flame", color: "orange" },
   { id: "field", title: "Field Service Workers", subtitle: "On-site visits across your area", icon: "MapPinned", color: "rose" },
-  { id: "telecaller", title: "Telecallers", subtitle: "Call customers, support and sell", icon: "Headset", color: "blue" },
-  { id: "construction", title: "Construction Workers", subtitle: "Build sites, daily and contract work", icon: "HardHat", color: "orange" },
+  // { id: "telecaller", title: "Telecallers", subtitle: "Call customers, support and sell", icon: "Headset", color: "blue" },
+  // { id: "construction", title: "Construction Workers", subtitle: "Build sites, daily and contract work", icon: "HardHat", color: "orange" },
 ];
 
 /** Retired category keys that existing jobs still use; they list under Delivery Partners. */
@@ -28,6 +28,14 @@ const categoryAliases: Record<string, string> = {
   commerce: "delivery",
   ev: "delivery",
 };
+
+/** Categories temporarily hidden from cards and public job listings. */
+export const pausedCategoryKeys = [
+  "machine-operator",
+  "fitter-welder",
+  "telecaller",
+  "construction",
+] as const;
 
 export const retiredCategoryKeys = [...Object.keys(categoryAliases), "other"];
 

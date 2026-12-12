@@ -131,19 +131,59 @@ function refineSheetMatch(
 const sheetBody = sheetObject.superRefine(refineSheetMatch);
 const sheetPatch = sheetObject.partial().superRefine(refineSheetMatch);
 
+function submitStatusLabel(value?: string, pollStatus?: string) {
+  if (value === "unique") return "Unique";
+  if (value === "not_unique") return "Already referred";
+  if (!value && (pollStatus === "unique" || pollStatus === "not_unique")) {
+    return pollStatus === "unique" ? "Unique" : "Already referred";
+  }
+  if (pollStatus === "queued" || pollStatus === "waiting") return "Pending";
+  return "—";
+}
+
+function pollStatusLabel(status?: string) {
+  if (status === "unique") return "Unique";
+  if (status === "not_unique") return "Already referred";
+  if (status === "queued" || status === "waiting") return "Pending";
+  if (status === "needs_locality") return "Needs locality";
+  if (status === "failed") return "Check failed";
+  return "—";
+}
+
 function partnerLeadDetail(lead: {
   status?: string;
   clientName?: string;
   partnerStatus?: string;
+  submitStatus?: string;
   lastError?: string;
 }) {
-  if (lead.status === "unique") return `Unique for ${lead.clientName}`;
-  if (lead.status === "not_unique") {
-    return lead.partnerStatus
-      ? `${lead.partnerStatus} at ${lead.clientName}`
-      : `Already referred to ${lead.clientName}`;
+  if (lead.status === "failed" && lead.lastError) return lead.lastError;
+  return `Submit: ${submitStatusLabel(lead.submitStatus, lead.status)} · Poll: ${pollStatusLabel(lead.status)}`;
+}
+
+function effectiveSubmitStatus(lead: { status?: string; submitStatus?: string }) {
+  if (lead.submitStatus === "unique" || lead.submitStatus === "not_unique") {
+    return lead.submitStatus;
   }
-  return lead.lastError || "";
+  if (lead.status === "unique" || lead.status === "not_unique") return lead.status;
+  return "";
+}
+
+function partnerCheckRow(lead: {
+  clientName?: string;
+  priority?: number;
+  status?: string;
+  submitStatus?: string;
+  partnerStatus?: string;
+  lastError?: string;
+}) {
+  return {
+    company: lead.clientName || "",
+    priority: lead.priority || 0,
+    status: lead.status || "",
+    submitStatus: effectiveSubmitStatus(lead),
+    detail: partnerLeadDetail(lead),
+  };
 }
 
 function sheetGroupKey(sourceRef: string, clientName: string) {
@@ -268,7 +308,13 @@ export async function listCombinedApplications(
       followUpComment?: string;
       partnerStatus: string;
       detail: string;
-      checks: { company: string; priority: number; status: string; detail: string }[];
+      checks: {
+        company: string;
+        priority: number;
+        status: string;
+        submitStatus: string;
+        detail: string;
+      }[];
       createdAt: string;
     }> = [];
     for (const item of window) {
@@ -284,12 +330,7 @@ export async function listCombinedApplications(
         const partner = application.partnerCheck;
         const checks = (leadsByApplication.get(item.id) || [])
           .sort((a, b) => (a.priority || 99) - (b.priority || 99))
-          .map((lead) => ({
-            company: lead.clientName,
-            priority: lead.priority || 0,
-            status: lead.status || "",
-            detail: partnerLeadDetail(lead),
-          }));
+          .map((lead) => partnerCheckRow(lead));
         rows.push({
           id: `gigkaro:${application._id.toString()}`,
           source: "gigkaro",
@@ -338,12 +379,7 @@ export async function listCombinedApplications(
           "",
         partnerStatus: "",
         detail: "",
-        checks: ordered.map((lead) => ({
-          company: lead.clientName,
-          priority: lead.priority || 0,
-          status: lead.status || "",
-          detail: partnerLeadDetail(lead),
-        })),
+        checks: ordered.map((lead) => partnerCheckRow(lead)),
         createdAt: item.createdAt,
       });
     }

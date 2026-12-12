@@ -105,3 +105,73 @@ export function jobHrefNeedsHardNav(href: string) {
   const segs = path.split("/").filter(Boolean);
   return segs[0] === "job" && segs.length >= 3;
 }
+
+function looksLikeJobSlugSegment(segment: string) {
+  const key = slugifyPlace(segment);
+  if (!key) return false;
+  if (getCityBySlug(key)) return false;
+  return key.includes("-");
+}
+
+/** Parse /job/{slug}/, place-first, or legacy slug-first paths from a pathname. */
+export function parseJobPathname(pathname: string): {
+  slug: string;
+  city: string;
+  locality: string;
+} {
+  const segs = pathname.split("/").filter(Boolean);
+  if (segs[0] !== "job" || segs.length < 2) {
+    return { slug: "", city: "", locality: "" };
+  }
+  const parts = segs.slice(1).map((part) => {
+    try {
+      return decodeURIComponent(part).trim();
+    } catch {
+      return part.trim();
+    }
+  });
+  if (!parts[0] || parts[0] === "view" || parts[0] === "local") {
+    return { slug: "", city: "", locality: "" };
+  }
+  if (parts.length === 1) {
+    return { slug: parts[0], city: "", locality: "" };
+  }
+  if (!looksLikeJobSlugSegment(parts[0])) {
+    if (parts.length === 2) {
+      return {
+        slug: parts[1],
+        city: jobPlaceDisplayName(parts[0], "city"),
+        locality: "",
+      };
+    }
+    return {
+      slug: parts[parts.length - 1],
+      city: jobPlaceDisplayName(parts[0], "city"),
+      locality: jobPlaceDisplayName(parts[1], "locality", parts[0]),
+    };
+  }
+  return {
+    slug: parts[0],
+    city: parts[1] ? jobPlaceDisplayName(parts[1], "city") : "",
+    locality: parts[2]
+      ? jobPlaceDisplayName(parts[2], "locality", parts[1])
+      : "",
+  };
+}
+
+/** Overlay hub/place labels onto a nationwide job for SEO + display. */
+export function jobWithPlaceOverlay(
+  job: Job,
+  city = "",
+  locality = "",
+): Job {
+  const nextCity = city.trim();
+  const nextLocality = locality.trim();
+  if (!(nextCity || nextLocality) || !job.showEverywhere) return job;
+  return {
+    ...job,
+    city: nextCity || job.city,
+    locality: nextLocality,
+    pincode: "",
+  };
+}

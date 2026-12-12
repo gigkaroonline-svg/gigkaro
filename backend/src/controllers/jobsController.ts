@@ -14,7 +14,13 @@ import {
 } from "../utils/indiaPincodes.js";
 import { maybeRefreshPostedDates } from "../utils/refreshPostedAt.js";
 import { toIsoDate, resolvePostedAt } from "../utils/postedAt.js";
-import { categoryGroupId } from "../data/taxonomy.js";
+import { categoryGroupId, pausedCategoryKeys } from "../data/taxonomy.js";
+
+const PAUSED_CATEGORIES = new Set<string>(pausedCategoryKeys);
+
+function isPausedCategory(category: unknown) {
+  return PAUSED_CATEGORIES.has(categoryGroupId(String(category || "")));
+}
 
 type LocationRef = {
   pincode: string;
@@ -126,6 +132,7 @@ export async function listJobs(
         };
       })
       .filter(({ job: j, distanceKm: d }) => {
+        if (isPausedCategory(j.category)) return false;
         if (q && !j.showEverywhere) {
           if (origin?.scope === "city") {
             const needles = [origin.city, origin.query, q]
@@ -311,7 +318,7 @@ export async function getJobBySlug(
         }
       }
     }
-    if (!job) {
+    if (!job || isPausedCategory(job.category)) {
       res.status(404).json({ error: "Job not found." });
       return;
     }
@@ -344,10 +351,12 @@ export async function getJobsByPincode(
 ) {
   try {
     const pin = String(req.params.pincode || "");
-    const jobs = await Job.find({
-      status: "Active",
-      $or: [{ pincode: pin }, { showEverywhere: true }],
-    });
+    const jobs = (
+      await Job.find({
+        status: "Active",
+        $or: [{ pincode: pin }, { showEverywhere: true }],
+      })
+    ).filter((job) => !isPausedCategory(job.category));
     const place = getIndiaPincode(pin);
     const logos = await logosFor(jobs.map((job) => job.companyId));
     res.json({

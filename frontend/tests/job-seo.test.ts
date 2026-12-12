@@ -6,6 +6,10 @@ import {
   jobPostingSchema,
   metaDescription,
 } from "../src/lib/metadata";
+import {
+  jobWithPlaceOverlay,
+  parseJobPathname,
+} from "../src/lib/job-url";
 import type { Job } from "../src/types";
 
 const job: Job = {
@@ -95,5 +99,41 @@ test("job posting schema url prefers place path", () => {
   assert.equal(
     schema.url,
     "https://www.gigkaro.in/job/bengaluru/koramangala/delivery-partner-560034/",
+  );
+});
+
+test("parseJobPathname reads place-first and legacy job paths", () => {
+  assert.deepEqual(
+    parseJobPathname("/job/bengaluru/banashankari-3rd-stage/delivery-boy-swiggy-instamart/"),
+    {
+      slug: "delivery-boy-swiggy-instamart",
+      city: "Bengaluru",
+      locality: "Banashankari 3rd Stage",
+    },
+  );
+  assert.deepEqual(parseJobPathname("/job/view/"), {
+    slug: "",
+    city: "",
+    locality: "",
+  });
+});
+
+test("jobWithPlaceOverlay swaps locality for nationwide roles", () => {
+  const placed = jobWithPlaceOverlay(
+    { ...job, showEverywhere: true },
+    "Ahmedabad",
+    "Bopal",
+  );
+  assert.equal(placed.city, "Ahmedabad");
+  assert.equal(placed.locality, "Bopal");
+  assert.equal(placed.pincode, "");
+  const meta = jobPageMetadata(placed);
+  assert.equal(meta.title, "Delivery Partner in Bopal");
+  assert.deepEqual(meta.robots, { index: true, follow: true });
+  assert.equal(
+    meta.alternates && "canonical" in meta.alternates
+      ? meta.alternates.canonical
+      : null,
+    "https://www.gigkaro.in/job/ahmedabad/bopal/delivery-partner/",
   );
 });
