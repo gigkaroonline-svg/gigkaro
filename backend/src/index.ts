@@ -88,6 +88,8 @@ async function main() {
   app.use("/api/blogs", blogsRouter);
   app.use("/api/analytics", analyticsRouter);
   app.use("/api/admin", adminRouter);
+  const { clientRouter } = await import("./routes/client.js");
+  app.use("/api/client", clientRouter);
 
   app.use(
     (

@@ -19,22 +19,59 @@ import { notifyNearbyCandidates } from "../services/nearbyJobAlerts.js";
 import { normalizeRecruiterKey } from "../services/partnerCheck.js";
 import type { AuthRequest } from "../middleware/auth.js";
 
+function submitStatusLabel(value?: string, pollStatus?: string) {
+  if (value === "unique") return "Unique";
+  if (value === "not_unique") return "Already referred";
+  if (!value && (pollStatus === "unique" || pollStatus === "not_unique")) {
+    return pollStatus === "unique" ? "Unique" : "Already referred";
+  }
+  if (pollStatus === "queued" || pollStatus === "waiting") return "Pending";
+  return "—";
+}
+
+function pollStatusLabel(status?: string) {
+  if (status === "unique") return "Unique";
+  if (status === "not_unique") return "Already referred";
+  if (status === "queued" || status === "waiting") return "Pending";
+  if (status === "needs_locality") return "Needs locality";
+  if (status === "failed") return "Check failed";
+  return "—";
+}
+
 function partnerLeadDetail(lead: {
   status?: string;
   clientName?: string;
   partnerStatus?: string;
+  submitStatus?: string;
   lastError?: string;
 }) {
-  if (lead.status === "unique") return `Unique for ${lead.clientName}`;
-  if (lead.status === "not_unique") {
-    return lead.partnerStatus
-      ? `${lead.partnerStatus} at ${lead.clientName}`
-      : `Already referred to ${lead.clientName}`;
+  if (lead.status === "failed" && lead.lastError) return lead.lastError;
+  return `Submit: ${submitStatusLabel(lead.submitStatus, lead.status)} · Poll: ${pollStatusLabel(lead.status)}`;
+}
+
+function effectiveSubmitStatus(lead: { status?: string; submitStatus?: string }) {
+  if (lead.submitStatus === "unique" || lead.submitStatus === "not_unique") {
+    return lead.submitStatus;
   }
-  if (lead.status === "queued" || lead.status === "waiting") {
-    return `Checking with ${lead.clientName}.`;
-  }
-  return lead.lastError || "";
+  if (lead.status === "unique" || lead.status === "not_unique") return lead.status;
+  return "";
+}
+
+function partnerCheckRow(lead: {
+  clientName?: string;
+  priority?: number;
+  status?: string;
+  submitStatus?: string;
+  partnerStatus?: string;
+  lastError?: string;
+}) {
+  return {
+    company: lead.clientName || "",
+    priority: lead.priority || 0,
+    status: lead.status || "",
+    submitStatus: effectiveSubmitStatus(lead),
+    detail: partnerLeadDetail(lead),
+  };
 }
 
 function locationLabelForPincode(pincode: string) {
@@ -968,7 +1005,13 @@ export async function listAdminApplications(
       };
       assignedTo: { id: string; name: string; email: string } | null;
       partnerCheck: { status: string; clientName: string; detail: string } | null;
-      partnerChecks: { company: string; priority: number; status: string; detail: string }[];
+      partnerChecks: {
+        company: string;
+        priority: number;
+        status: string;
+        submitStatus: string;
+        detail: string;
+      }[];
       job: ReturnType<typeof serializeJob> | null;
       candidate: {
         id: string;
@@ -999,12 +1042,7 @@ export async function listAdminApplications(
         const appId = a._id.toString();
         const partnerChecks = (leadsByApplication.get(appId) || [])
           .sort((left, right) => (left.priority || 99) - (right.priority || 99))
-          .map((lead) => ({
-            company: lead.clientName,
-            priority: lead.priority || 0,
-            status: lead.status || "",
-            detail: partnerLeadDetail(lead),
-          }));
+          .map((lead) => partnerCheckRow(lead));
         applications.push({
             id: appId,
             source: "gigkaro",
@@ -1067,12 +1105,7 @@ export async function listAdminApplications(
       const first = ordered[0];
       if (!first) continue;
       const place = [first.locality, first.city].filter(Boolean).join(", ");
-      const partnerChecks = ordered.map((lead) => ({
-        company: lead.clientName,
-        priority: lead.priority || 0,
-        status: lead.status || "",
-        detail: partnerLeadDetail(lead),
-      }));
+      const partnerChecks = ordered.map((lead) => partnerCheckRow(lead));
       const primary = partnerChecks[0];
       const matchedRecruiter =
         recruitersByKey.get(item.recruiterKey) ||

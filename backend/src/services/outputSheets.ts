@@ -128,24 +128,72 @@ async function allExportedIds(): Promise<Set<string>> {
   return exported;
 }
 
-async function collectNonBikeRows(exported: Set<string>): Promise<OutputRow[]> {
-  const rows: OutputRow[] = [];
+export type NonBikeOutputCandidate = {
+  source: "gigkaro" | "sheet";
+  name: string;
+  mobile: string;
+  bike: "No";
+  city: string;
+  locality: string;
+  appliedAt: string;
+  recordId: string;
+  exportId: string;
+};
 
-  const apps = await Application.find()
+function candidateFromRow(
+  source: "gigkaro" | "sheet",
+  row: OutputRow,
+): NonBikeOutputCandidate {
+  const [name, mobile, bike, city, locality, appliedAt, recordId] = row.cells;
+  return {
+    source,
+    name: name || "",
+    mobile: mobile || "",
+    bike: "No",
+    city: city || "",
+    locality: locality || "",
+    appliedAt: appliedAt || "",
+    recordId: recordId || "",
+    exportId: row.exportId,
+  };
+}
+
+/** Same non-bike pool as Output sheets (GigKaro bike=No + sheet No Bike). */
+export async function listNonBikeOutputCandidates(options?: {
+  pendingOnly?: boolean;
+  since?: Date;
+  /** Cap after merging both sources. Omit / 0 = no cap (used by sheet push). */
+  limit?: number;
+}): Promise<NonBikeOutputCandidate[]> {
+  const pendingOnly = Boolean(options?.pendingOnly);
+  const since = options?.since;
+  const rawLimit = Number(options?.limit);
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.max(1, Math.min(2000, rawLimit))
+      : 0;
+  const exported = pendingOnly ? await allExportedIds() : new Set<string>();
+  const out: NonBikeOutputCandidate[] = [];
+
+  const appQuery: Record<string, unknown> = {};
+  if (since) appQuery.createdAt = { $gte: since };
+  const apps = await Application.find(appQuery)
     .sort({ createdAt: 1 })
     .populate("jobId", "city locality")
     .lean();
   for (const app of apps) {
     if (!isNonBikeGigKaro(app)) continue;
     const row = rowForGigKaro(app as GigKaroApp);
-    if (alreadyExported(exported, row.exportId)) continue;
-    rows.push(row);
+    if (pendingOnly && alreadyExported(exported, row.exportId)) continue;
+    out.push(candidateFromRow("gigkaro", row));
   }
 
-  const sheetLeads = (await PartnerLead.find({
+  const sheetQuery: Record<string, unknown> = {
     source: "gsheet",
     followUpStatus: SHEET_NO_BIKE_STATUS,
-  })
+  };
+  if (since) sheetQuery.createdAt = { $gte: since };
+  const sheetLeads = (await PartnerLead.find(sheetQuery)
     .sort({ createdAt: 1 })
     .lean()) as SheetLead[];
 
@@ -158,11 +206,33 @@ async function collectNonBikeRows(exported: Set<string>): Promise<OutputRow[]> {
   }
   for (const [key, leads] of groups) {
     const row = rowForSheetGroup(key, leads);
-    if (alreadyExported(exported, row.exportId)) continue;
-    rows.push(row);
+    if (pendingOnly && alreadyExported(exported, row.exportId)) continue;
+    out.push(candidateFromRow("sheet", row));
   }
 
-  return rows;
+  // Merge both sources first, then sort + cap — never drop sheet rows because
+  // GigKaro filled the limit first.
+  out.sort((a, b) => String(a.appliedAt).localeCompare(String(b.appliedAt)));
+  return limit > 0 ? out.slice(0, limit) : out;
+}
+
+async function collectNonBikeRows(): Promise<OutputRow[]> {
+  // No limit: sheet push must see every pending non-bike row for round-robin.
+  const candidates = await listNonBikeOutputCandidates({
+    pendingOnly: true,
+  });
+  return candidates.map((item) => ({
+    exportId: item.exportId,
+    cells: [
+      item.name,
+      item.mobile,
+      item.bike,
+      item.city,
+      item.locality,
+      item.appliedAt,
+      item.recordId,
+    ],
+  }));
 }
 
 async function listActiveOutputSheets() {
@@ -418,8 +488,7 @@ export async function pushOutputSheet(id: string) {
       throw new Error("That output sheet is paused.");
     }
 
-    const exported = await allExportedIds();
-    const pending = await collectNonBikeRows(exported);
+    const pending = await collectNonBikeRows();
     const forThisSheet = await rowsForSheet(
       source._id.toString(),
       activeSheetIds,
