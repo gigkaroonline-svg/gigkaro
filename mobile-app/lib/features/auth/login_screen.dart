@@ -228,13 +228,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (!mounted) return;
     setState(() => _loading = false);
 
-    // Always leave Login after OTP (SMS or DEFAULT_OTP). First-time users
-    // finish basics; returning users go straight Home — never reopen Login.
-    if (!ref.read(authProvider).hasBasicProfile) {
-      context.go('/complete-profile?from=auth');
-      return;
-    }
-
+    // Always leave Login after OTP. Personal information is only required
+    // when the user applies — not as a post-auth gate.
     context.go('/home');
   }
 

@@ -5,13 +5,28 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/providers/auth_provider.dart';
 import '../core/providers/notifications_provider.dart';
+import '../core/services/app_update_service.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/app_header.dart';
 
-class MainShell extends ConsumerWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key, required this.child});
 
   final Widget child;
+
+  @override
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends ConsumerState<MainShell> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppUpdateService.checkAndPrompt(context);
+    });
+  }
 
   int _indexForLocation(String location) {
     if (location.startsWith('/jobs')) return 1;
@@ -37,7 +52,7 @@ class MainShell extends ConsumerWidget {
     }
   }
 
-  Future<void> _openJobAlerts(BuildContext context, WidgetRef ref) async {
+  Future<void> _openJobAlerts(BuildContext context) async {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!ref.read(authProvider).signedIn) {
       await context.push<bool>('/login');
@@ -50,7 +65,7 @@ class MainShell extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
     final index = _indexForLocation(location);
     final auth = ref.watch(authProvider);
@@ -76,13 +91,13 @@ class MainShell extends ConsumerWidget {
         appBar: AppHeader(
           onFindJobs: () => _goToTab(context, 1),
           onProfile: () => _goToTab(context, 2),
-          onJobAlerts: () => _openJobAlerts(context, ref),
+          onJobAlerts: () => _openJobAlerts(context),
           jobAlertsUnread: unread,
         ),
         body: Column(
           children: [
             if (showOffline) const _OfflineRetryBanner(),
-            Expanded(child: child),
+            Expanded(child: widget.child),
           ],
         ),
         bottomNavigationBar: DecoratedBox(
