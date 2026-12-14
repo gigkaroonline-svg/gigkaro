@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from "react";
 import {
   LayoutDashboard,
   BriefcaseBusiness,
@@ -22,6 +29,7 @@ import {
   EyeOff,
   Activity,
   BarChart3,
+  KeyRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoCropDialog } from "@/components/logo-crop-dialog";
@@ -54,6 +62,7 @@ const adminNav = [
   ["applications", "Applications", FileCheck2],
   ["all-applications", "All applications", Inbox],
   ["sheets", "Sheets", FileSpreadsheet],
+  ["client-api", "Client API", KeyRound],
   ["check-companies", "Check companies", ListChecks],
   ["candidates", "Candidates", Users],
   ["companies", "Companies", Building2],
@@ -4312,6 +4321,637 @@ function AdminDirectory({
   );
 }
 
+type ClientApiKeyRow = {
+  id: string;
+  label: string;
+  keyHint: string;
+  active: boolean;
+  source: "db" | "env";
+  createdAt?: string;
+  lastUsedAt?: string | null;
+  requestCount: number;
+  rangeRequests: number;
+  rangeOk: number;
+  rangeCandidates: number;
+};
+
+type ClientApiTracking = {
+  from: string;
+  to: string;
+  page: number;
+  limit: number;
+  total: number;
+  keyId: string;
+  configured: boolean;
+  rateLimitPerMin: number;
+  keys: ClientApiKeyRow[];
+  summary: {
+    requests: number;
+    ok: number;
+    unauthorized: number;
+    rateLimited: number;
+    otherErrors: number;
+    candidatesReturned: number;
+  };
+  pool: {
+    total: number;
+    pending: number;
+    exported: number;
+  };
+  candidateStatus: {
+    shared: number;
+    onboarded: number;
+    not_onboarded: number;
+  };
+  deliveryTotal: number;
+  deliveries: {
+    id: string;
+    keyId: string;
+    keyLabel: string;
+    exportId: string;
+    name: string;
+    mobile: string;
+    city: string;
+    locality: string;
+    status: string;
+    sharedAt?: string | null;
+    statusUpdatedAt?: string | null;
+    note: string;
+  }[];
+  logs: {
+    id: string;
+    createdAt: string;
+    path: string;
+    method: string;
+    statusCode: number;
+    keyId: string;
+    keyLabel: string;
+    keyHint: string;
+    ip: string;
+    userAgent: string;
+    since: string;
+    limit: number | null;
+    pendingOnly: boolean;
+    candidateCount: number | null;
+    error: string;
+    durationMs: number | null;
+  }[];
+};
+
+function formatLogTime(value?: string | null) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function AdminClientApi() {
+  const [from, setFrom] = useState(daysAgoIso(6));
+  const [to, setTo] = useState(isoDay());
+  const [page, setPage] = useState(1);
+  const [keyFilter, setKeyFilter] = useState("");
+  const [data, setData] = useState<ClientApiTracking | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [label, setLabel] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [freshKey, setFreshKey] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busyKeyId, setBusyKeyId] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const params = new URLSearchParams({
+      from,
+      to,
+      page: String(page),
+      limit: "50",
+    });
+    if (keyFilter) params.set("keyId", keyFilter);
+    api<ClientApiTracking>(`/admin/client-api?${params.toString()}`)
+      .then((payload) => {
+        if (!cancelled) {
+          setData(payload);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (!cancelled)
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : "Could not load client API tracking.",
+          );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [from, to, page, keyFilter, reloadToken]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil((data?.total || 0) / (data?.limit || 50)),
+  );
+
+  async function createKey(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = label.trim();
+    if (trimmed.length < 2) {
+      setActionError("Enter a vendor / partner label (at least 2 characters).");
+      return;
+    }
+    setCreating(true);
+    setActionError("");
+    setFreshKey("");
+    try {
+      const result = await api<{ plaintext: string }>("/admin/client-api/keys", {
+        method: "POST",
+        body: JSON.stringify({ label: trimmed }),
+      });
+      setFreshKey(result.plaintext);
+      setLabel("");
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Could not create API key.",
+      );
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function setKeyActive(id: string, active: boolean) {
+    setBusyKeyId(id);
+    setActionError("");
+    try {
+      await api(`/admin/client-api/keys/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active }),
+      });
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Could not update API key.",
+      );
+    } finally {
+      setBusyKeyId("");
+    }
+  }
+
+  async function removeKey(id: string, keyLabel: string) {
+    if (!window.confirm(`Delete API key “${keyLabel}”? This cannot be undone.`)) {
+      return;
+    }
+    setBusyKeyId(id);
+    setActionError("");
+    try {
+      await api(`/admin/client-api/keys/${id}`, { method: "DELETE" });
+      if (keyFilter === id) setKeyFilter("");
+      setReloadToken((n) => n + 1);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : "Could not delete API key.",
+      );
+    } finally {
+      setBusyKeyId("");
+    }
+  }
+
+  return (
+    <section className="panel stack">
+      <div className="traffic-heading">
+        <div>
+          <h2>Client API{loading ? "…" : ""}</h2>
+          <p className="muted">
+            Create vendor keys and track pulls on{" "}
+            <code>GET /api/client/output-candidates</code>
+            {data ? ` · ${data.rateLimitPerMin}/min per key` : ""}
+          </p>
+        </div>
+        <div className="traffic-filters">
+          <select
+            value={keyFilter}
+            onChange={(e) => {
+              setPage(1);
+              setKeyFilter(e.target.value);
+            }}
+            aria-label="Filter by API key"
+          >
+            <option value="">All keys</option>
+            {(data?.keys || []).map((key) => (
+              <option key={key.id} value={key.id}>
+                {key.label} ({key.keyHint})
+              </option>
+            ))}
+          </select>
+          <input
+            type="date"
+            value={from}
+            max={to}
+            onChange={(e) => {
+              setPage(1);
+              setFrom(e.target.value);
+            }}
+            aria-label="From date"
+          />
+          <input
+            type="date"
+            value={to}
+            min={from}
+            max={isoDay()}
+            onChange={(e) => {
+              setPage(1);
+              setTo(e.target.value);
+            }}
+            aria-label="To date"
+          />
+        </div>
+      </div>
+      {(error || actionError) && (
+        <p className="field-error" role="alert">
+          {actionError || error}
+        </p>
+      )}
+
+      <section className="panel stack">
+        <SectionHeading title="API keys" />
+        <form className="row" style={{ gap: 12, flexWrap: "wrap" }} onSubmit={createKey}>
+          <input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="Vendor / partner label (required)"
+            aria-label="API key label"
+            required
+            minLength={2}
+            style={{ minWidth: 220, flex: 1 }}
+          />
+          <button
+            type="submit"
+            className="button button-primary"
+            disabled={creating}
+          >
+            {creating ? "Creating…" : "Create key"}
+          </button>
+        </form>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+          Type a vendor name in the label field, then create. The full key is shown only once.
+        </p>
+        {freshKey ? (
+          <div className="panel" style={{ background: "var(--surface-2, #f6f7f9)" }}>
+            <p>
+              <strong>Copy this key now</strong> — it is shown only once.
+            </p>
+            <code style={{ wordBreak: "break-all", display: "block", marginTop: 8 }}>
+              {freshKey}
+            </code>
+            <div className="row" style={{ marginTop: 12, gap: 8 }}>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => void navigator.clipboard?.writeText(freshKey)}
+              >
+                Copy
+              </button>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => setFreshKey("")}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Label</th>
+                <th>Hint</th>
+                <th>Status</th>
+                <th>Range req</th>
+                <th>Range OK</th>
+                <th>Candidates</th>
+                <th>Last used</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.keys || []).map((key) => (
+                <tr key={key.id}>
+                  <td data-label="Label">
+                    {key.label}
+                    {key.source === "env" ? (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        from .env
+                      </div>
+                    ) : null}
+                  </td>
+                  <td data-label="Hint">{key.keyHint}</td>
+                  <td data-label="Status">
+                    <Badge tone={key.active ? "green" : "amber"}>
+                      {key.active ? "Active" : "Disabled"}
+                    </Badge>
+                  </td>
+                  <td data-label="Range req">{key.rangeRequests}</td>
+                  <td data-label="Range OK">{key.rangeOk}</td>
+                  <td data-label="Candidates">{key.rangeCandidates}</td>
+                  <td data-label="Last used">{formatLogTime(key.lastUsedAt)}</td>
+                  <td data-label="Actions">
+                    <div className="client-api-key-actions">
+                      <button
+                        type="button"
+                        className={`button button-small${keyFilter === key.id ? "" : " button-outline"}`}
+                        disabled={busyKeyId === key.id}
+                        onClick={() => {
+                          setPage(1);
+                          setKeyFilter((current) =>
+                            current === key.id ? "" : key.id,
+                          );
+                        }}
+                      >
+                        {keyFilter === key.id ? "Clear filter" : "View logs"}
+                      </button>
+                      {key.source === "db" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="button button-small button-outline"
+                            disabled={busyKeyId === key.id}
+                            onClick={() =>
+                              void setKeyActive(key.id, !key.active)
+                            }
+                          >
+                            {key.active ? "Disable" : "Enable"}
+                          </button>
+                          <button
+                            type="button"
+                            className="text-link"
+                            disabled={busyKeyId === key.id}
+                            onClick={() => void removeKey(key.id, key.label)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      ) : (
+                        <span className="muted">Managed in .env</span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!data?.keys?.length && !error && (
+                <tr>
+                  <td colSpan={8}>
+                    <p className="muted">
+                      No keys yet. Create one above, or keep using OUTPUT_CLIENT_API_KEY in .env.
+                    </p>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="stat-grid">
+        <DashboardStatCard
+          label="API requests"
+          value={data?.summary.requests ?? "—"}
+          icon={<KeyRound />}
+        />
+        <DashboardStatCard
+          label="OK pulls"
+          value={data?.summary.ok ?? "—"}
+          icon={<CheckCircle2 />}
+        />
+        <DashboardStatCard
+          label="Candidates returned"
+          value={data?.summary.candidatesReturned ?? "—"}
+          icon={<Users />}
+        />
+        <DashboardStatCard
+          label="Pool pending"
+          value={data?.pool.pending ?? "—"}
+          icon={<Inbox />}
+        />
+      </div>
+      <div className="dashboard-split">
+        <section className="panel">
+          <SectionHeading title="Auth / errors" />
+          <div className="stack">
+            <div className="row spread">
+              <span>Unauthorized (401)</span>
+              <strong>{data?.summary.unauthorized ?? "—"}</strong>
+            </div>
+            <div className="row spread">
+              <span>Rate limited (429)</span>
+              <strong>{data?.summary.rateLimited ?? "—"}</strong>
+            </div>
+            <div className="row spread">
+              <span>Other errors</span>
+              <strong>{data?.summary.otherErrors ?? "—"}</strong>
+            </div>
+          </div>
+        </section>
+        <section className="panel">
+          <SectionHeading title="Candidate status (per key)" />
+          <div className="stack">
+            <div className="row spread">
+              <span>Shared</span>
+              <strong>{data?.candidateStatus?.shared ?? "—"}</strong>
+            </div>
+            <div className="row spread">
+              <span>Onboarded</span>
+              <strong>{data?.candidateStatus?.onboarded ?? "—"}</strong>
+            </div>
+            <div className="row spread">
+              <span>Not onboarded</span>
+              <strong>{data?.candidateStatus?.not_onboarded ?? "—"}</strong>
+            </div>
+            <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+              Same candidate can be shared with multiple keys; status is tracked
+              separately for each vendor.
+              {keyFilter
+                ? " Showing the selected key."
+                : " Showing all keys — filter a key for one vendor."}
+            </p>
+          </div>
+        </section>
+      </div>
+      <section className="panel">
+        <SectionHeading
+          title={`Shared candidates${data?.deliveryTotal ? ` (${data.deliveryTotal})` : ""}`}
+        />
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Mobile</th>
+                <th>Key</th>
+                <th>Status</th>
+                <th>Shared</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.deliveries || []).map((row) => (
+                <tr key={row.id}>
+                  <td data-label="Name">{row.name || "—"}</td>
+                  <td data-label="Mobile">{row.mobile || "—"}</td>
+                  <td data-label="Key">{row.keyLabel || row.keyId || "—"}</td>
+                  <td data-label="Status">
+                    <Badge
+                      tone={
+                        row.status === "onboarded"
+                          ? "green"
+                          : row.status === "not_onboarded"
+                            ? "rose"
+                            : "amber"
+                      }
+                    >
+                      {row.status === "not_onboarded"
+                        ? "Not onboarded"
+                        : row.status === "onboarded"
+                          ? "Onboarded"
+                          : "Shared"}
+                    </Badge>
+                  </td>
+                  <td data-label="Shared">{formatLogTime(row.sharedAt)}</td>
+                  <td data-label="Updated">
+                    {formatLogTime(row.statusUpdatedAt)}
+                  </td>
+                </tr>
+              ))}
+              {!data?.deliveries?.length && !error && (
+                <tr>
+                  <td colSpan={6}>
+                    <p className="muted">
+                      No candidates shared via client API yet. Pulls mark them
+                      as Shared for that key.
+                    </p>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="panel">
+        <SectionHeading title="Recent requests" />
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>When (IST)</th>
+                <th>Status</th>
+                <th>Count</th>
+                <th>Query</th>
+                <th>Key</th>
+                <th>IP</th>
+                <th>ms</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.logs || []).map((row) => (
+                <tr key={row.id}>
+                  <td data-label="When">{formatLogTime(row.createdAt)}</td>
+                  <td data-label="Status">
+                    <Badge
+                      tone={
+                        row.statusCode === 200
+                          ? "green"
+                          : row.statusCode === 429
+                            ? "amber"
+                            : "rose"
+                      }
+                    >
+                      {row.statusCode}
+                    </Badge>
+                    {row.error ? (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {row.error}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td data-label="Count">
+                    {row.candidateCount == null ? "—" : row.candidateCount}
+                  </td>
+                  <td data-label="Query">
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {[
+                        row.pendingOnly ? "pendingOnly" : null,
+                        row.since ? `since=${row.since}` : null,
+                        row.limit != null ? `limit=${row.limit}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </span>
+                  </td>
+                  <td data-label="Key">
+                    {row.keyLabel || row.keyHint || "—"}
+                    {row.keyHint ? (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {row.keyHint}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td data-label="IP">{row.ip || "—"}</td>
+                  <td data-label="ms">
+                    {row.durationMs == null ? "—" : row.durationMs}
+                  </td>
+                </tr>
+              ))}
+              {!data?.logs?.length && !error && (
+                <tr>
+                  <td colSpan={7}>
+                    <p className="muted">No client API requests in this range yet.</p>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {totalPages > 1 ? (
+          <div className="row" style={{ marginTop: 12, gap: 12 }}>
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+            <span className="muted">
+              Page {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className="button button-outline"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </button>
+          </div>
+        ) : null}
+      </section>
+    </section>
+  );
+}
+
 function AdminTraffic() {
   const [preset, setPreset] = useState("30d");
   const [from, setFrom] = useState(daysAgoIso(29));
@@ -4621,6 +5261,8 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
           <PartnerSheets />
           <OutputSheets />
         </>
+      ) : visibleView === "client-api" ? (
+        <AdminClientApi />
       ) : visibleView === "check-companies" ? (
         <CheckCompanies />
       ) : visibleView === "companies" ? (

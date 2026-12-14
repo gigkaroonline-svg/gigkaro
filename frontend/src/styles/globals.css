@@ -5511,6 +5511,35 @@ details p {
   gap: 20px;
   margin: 6px 0 26px;
 }
+.client-api-key-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.client-api-key-actions .button-small {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.client-api-key-actions .text-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.client-api-key-actions .text-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (max-width: 900px) {
+  .client-api-key-actions {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+}
 .traffic-heading {
   display: flex;
   align-items: flex-start;

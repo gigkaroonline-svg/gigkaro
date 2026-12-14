@@ -56,6 +56,10 @@ async function main() {
     "./services/jobFreshness.js"
   );
   startJobFreshnessScheduler();
+  const { startJobPublishScheduler } = await import(
+    "./services/jobPublishScheduler.js"
+  );
+  startJobPublishScheduler();
 
   const app = express();
   app.use(
