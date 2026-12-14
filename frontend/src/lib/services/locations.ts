@@ -17,6 +17,7 @@ export const PHASE1_CITY_SLUGS = [
   "pune",
   "kolkata",
   "ahmedabad",
+  "surat",
   "jaipur",
   "noida",
   "lucknow",
