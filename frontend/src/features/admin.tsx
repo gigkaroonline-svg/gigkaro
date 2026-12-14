@@ -4339,8 +4339,12 @@ type ClientApiTracking = {
   from: string;
   to: string;
   page: number;
+  pages: number;
   limit: number;
   total: number;
+  deliveryPage: number;
+  deliveryPages: number;
+  deliveryLimit: number;
   keyId: string;
   configured: boolean;
   rateLimitPerMin: number;
@@ -4411,10 +4415,56 @@ function formatLogTime(value?: string | null) {
   });
 }
 
+function ClientApiPager({
+  page,
+  pages,
+  total,
+  pageSize,
+  loading,
+  onPrev,
+  onNext,
+}: {
+  page: number;
+  pages: number;
+  total: number;
+  pageSize: number;
+  loading: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  if (total <= 0) return null;
+  const fromRow = (page - 1) * pageSize + 1;
+  const toRow = Math.min(page * pageSize, total);
+  return (
+    <div className="row" style={{ marginTop: 12, gap: 12, flexWrap: "wrap" }}>
+      <button
+        type="button"
+        className="button button-outline button-small"
+        disabled={page <= 1 || loading}
+        onClick={onPrev}
+      >
+        Previous
+      </button>
+      <span className="muted">
+        {fromRow}–{toRow} of {total} · Page {page} / {pages}
+      </span>
+      <button
+        type="button"
+        className="button button-outline button-small"
+        disabled={page >= pages || loading}
+        onClick={onNext}
+      >
+        Next
+      </button>
+    </div>
+  );
+}
+
 function AdminClientApi() {
   const [from, setFrom] = useState(daysAgoIso(6));
   const [to, setTo] = useState(isoDay());
-  const [page, setPage] = useState(1);
+  const [logsPage, setLogsPage] = useState(1);
+  const [deliveryPage, setDeliveryPage] = useState(1);
   const [keyFilter, setKeyFilter] = useState("");
   const [data, setData] = useState<ClientApiTracking | null>(null);
   const [error, setError] = useState("");
@@ -4432,8 +4482,10 @@ function AdminClientApi() {
     const params = new URLSearchParams({
       from,
       to,
-      page: String(page),
-      limit: "50",
+      page: String(logsPage),
+      limit: "25",
+      deliveryPage: String(deliveryPage),
+      deliveryLimit: "25",
     });
     if (keyFilter) params.set("keyId", keyFilter);
     api<ClientApiTracking>(`/admin/client-api?${params.toString()}`)
@@ -4441,6 +4493,10 @@ function AdminClientApi() {
         if (!cancelled) {
           setData(payload);
           setError("");
+          if (payload.page !== logsPage) setLogsPage(payload.page);
+          if (payload.deliveryPage !== deliveryPage) {
+            setDeliveryPage(payload.deliveryPage);
+          }
         }
       })
       .catch((err) => {
@@ -4457,12 +4513,7 @@ function AdminClientApi() {
     return () => {
       cancelled = true;
     };
-  }, [from, to, page, keyFilter, reloadToken]);
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil((data?.total || 0) / (data?.limit || 50)),
-  );
+  }, [from, to, logsPage, deliveryPage, keyFilter, reloadToken]);
 
   async function createKey(e: FormEvent) {
     e.preventDefault();
@@ -4543,7 +4594,8 @@ function AdminClientApi() {
           <select
             value={keyFilter}
             onChange={(e) => {
-              setPage(1);
+              setLogsPage(1);
+              setDeliveryPage(1);
               setKeyFilter(e.target.value);
             }}
             aria-label="Filter by API key"
@@ -4560,7 +4612,8 @@ function AdminClientApi() {
             value={from}
             max={to}
             onChange={(e) => {
-              setPage(1);
+              setLogsPage(1);
+              setDeliveryPage(1);
               setFrom(e.target.value);
             }}
             aria-label="From date"
@@ -4571,7 +4624,8 @@ function AdminClientApi() {
             min={from}
             max={isoDay()}
             onChange={(e) => {
-              setPage(1);
+              setLogsPage(1);
+              setDeliveryPage(1);
               setTo(e.target.value);
             }}
             aria-label="To date"
@@ -4675,7 +4729,8 @@ function AdminClientApi() {
                         className={`button button-small${keyFilter === key.id ? "" : " button-outline"}`}
                         disabled={busyKeyId === key.id}
                         onClick={() => {
-                          setPage(1);
+                          setLogsPage(1);
+                          setDeliveryPage(1);
                           setKeyFilter((current) =>
                             current === key.id ? "" : key.id,
                           );
@@ -4848,9 +4903,20 @@ function AdminClientApi() {
             </tbody>
           </table>
         </div>
+        <ClientApiPager
+          page={data?.deliveryPage || deliveryPage}
+          pages={data?.deliveryPages || 1}
+          total={data?.deliveryTotal || 0}
+          pageSize={data?.deliveryLimit || 25}
+          loading={loading}
+          onPrev={() => setDeliveryPage((p) => Math.max(1, p - 1))}
+          onNext={() => setDeliveryPage((p) => p + 1)}
+        />
       </section>
       <section className="panel">
-        <SectionHeading title="Recent requests" />
+        <SectionHeading
+          title={`Recent requests${data?.total ? ` (${data.total})` : ""}`}
+        />
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -4924,29 +4990,15 @@ function AdminClientApi() {
             </tbody>
           </table>
         </div>
-        {totalPages > 1 ? (
-          <div className="row" style={{ marginTop: 12, gap: 12 }}>
-            <button
-              type="button"
-              className="button button-outline"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span className="muted">
-              Page {page} / {totalPages}
-            </span>
-            <button
-              type="button"
-              className="button button-outline"
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
-        ) : null}
+        <ClientApiPager
+          page={data?.page || logsPage}
+          pages={data?.pages || 1}
+          total={data?.total || 0}
+          pageSize={data?.limit || 25}
+          loading={loading}
+          onPrev={() => setLogsPage((p) => Math.max(1, p - 1))}
+          onNext={() => setLogsPage((p) => p + 1)}
+        />
       </section>
     </section>
   );

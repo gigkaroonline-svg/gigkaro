@@ -117,8 +117,14 @@ export async function clientApiTracking(
     const fromDate = parseDayStart(from, new Date(Date.now() - 6 * 86400_000));
     const toDate = parseDayEnd(to, new Date());
     const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
     const skip = (page - 1) * limit;
+    const deliveryPage = Math.max(1, Number(req.query.deliveryPage) || 1);
+    const deliveryLimit = Math.min(
+      100,
+      Math.max(1, Number(req.query.deliveryLimit) || 25),
+    );
+    const deliverySkip = (deliveryPage - 1) * deliveryLimit;
     const keyId = String(req.query.keyId || "").trim();
 
     const filter: Record<string, unknown> = {
@@ -172,7 +178,8 @@ export async function clientApiTracking(
       ]),
       ClientCandidateDelivery.find(deliveryMatch)
         .sort({ statusUpdatedAt: -1, sharedAt: -1 })
-        .limit(100)
+        .skip(deliverySkip)
+        .limit(deliveryLimit)
         .lean(),
       ClientCandidateDelivery.countDocuments(deliveryMatch),
     ]);
@@ -192,12 +199,19 @@ export async function clientApiTracking(
       candidateStatus[String(row._id)] = row.count;
     }
 
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const deliveryPages = Math.max(1, Math.ceil(deliveryTotal / deliveryLimit));
+
     res.json({
       from,
       to,
       page,
+      pages,
       limit,
       total,
+      deliveryPage,
+      deliveryPages,
+      deliveryLimit,
       keyId: keyId || "",
       configured: dbActive > 0 || Boolean(env.outputClientApiKey),
       rateLimitPerMin: env.outputClientRateLimitPerMin,
