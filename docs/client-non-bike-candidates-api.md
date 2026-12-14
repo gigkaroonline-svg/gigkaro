@@ -1,45 +1,32 @@
-# GigKaro Non-Bike Candidates API
+# GigKaro Client Candidates API
 
-**Audience:** integration partners  
-**Version:** 1.0  
-**Last updated:** 11 Dec 2026
+**Audience:** integration partners (vendors)  
+**Version:** 2.0  
+**Last updated:** 14 Dec 2026
 
-This API returns the same non-bike candidate pool used by GigKaro Output sheets.
-
----
-
-## 1. What you get
-
-Candidates who:
-
-- Applied on GigKaro with **bike = No**, or  
-- Came from a partner sheet and were marked **No Bike**
-
-Each row includes contact and location fields suitable for outreach / CRM ingest.
+Pull non-bike candidates from GigKaro, track what was shared **to your API key**, and report onboard status back.
 
 ---
 
-## 2. Access
+## 1. Production access
 
 | Item | Value |
 |------|--------|
-| Base URL | `https://<API_HOST>` *(provided by GigKaro)* |
-| Endpoint | `GET /api/client/output-candidates` |
+| Base URL | `https://api.gigkaro.in` |
+| Pull candidates | `GET /api/client/output-candidates` |
+| Update status | `PATCH /api/client/output-candidates/status` |
 | Protocol | HTTPS |
 | Format | JSON |
 
-GigKaro will share:
+GigKaro creates your **API key** in Admin (Client API) and shares it privately.
 
-- Live **API host**
-- Your private **API key**
-
-Do not share the API key publicly or embed it in mobile/web client code.
+Do not put the key in mobile apps, public repos, or frontend code.
 
 ---
 
-## 3. Authentication
+## 2. Authentication
 
-Send the API key on every request.
+Send your key on every request.
 
 **Preferred**
 
@@ -53,61 +40,66 @@ X-Api-Key: YOUR_API_KEY
 Authorization: Bearer YOUR_API_KEY
 ```
 
-### Example
-
-```bash
-curl -sS \
-  -H "X-Api-Key: YOUR_API_KEY" \
-  "https://<API_HOST>/api/client/output-candidates"
-```
-
 ---
 
-## 4. Request
+## 3. Pull candidates
 
 ```http
-GET /api/client/output-candidates
+GET https://api.gigkaro.in/api/client/output-candidates
 ```
+
+### Who is in the pool
+
+- GigKaro applications with **bike = No**, or  
+- Partner sheet rows marked **No Bike**
 
 ### Query parameters
 
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
-| `since` | No | — | ISO-8601 datetime. Return only candidates applied on/after this time. |
-| `limit` | No | `500` | Maximum number of candidates to return. Allowed range: **1–2000**. |
-| `pendingOnly` | No | `false` | If `true` or `1`, return only candidates not yet exported to GigKaro output sheets. |
+| `since` | No | — | ISO-8601 datetime. Only candidates applied on/after this time. |
+| `limit` | No | `500` | Max rows to return. Range **1–2000**. |
+| `pendingOnly` | No | `false` | If `true` / `1`, return only candidates **not yet shared with your key**. Other vendors can still receive the same people. |
 
-### Examples
-
-**First sync (up to 500 rows)**
+### Recommended: only new leads for your key
 
 ```bash
 curl -sS \
   -H "X-Api-Key: YOUR_API_KEY" \
-  "https://<API_HOST>/api/client/output-candidates?limit=500"
+  "https://api.gigkaro.in/api/client/output-candidates?pendingOnly=true&limit=100"
 ```
 
-**Incremental sync**
+### Full / refresh pull
 
 ```bash
 curl -sS \
   -H "X-Api-Key: YOUR_API_KEY" \
-  "https://<API_HOST>/api/client/output-candidates?since=2026-12-10T00:00:00.000Z&limit=200"
+  "https://api.gigkaro.in/api/client/output-candidates?limit=500"
 ```
 
-**Only rows not yet pushed to GigKaro sheets**
+### Incremental by date
 
 ```bash
 curl -sS \
   -H "X-Api-Key: YOUR_API_KEY" \
-  "https://<API_HOST>/api/client/output-candidates?pendingOnly=true&limit=100"
+  "https://api.gigkaro.in/api/client/output-candidates?since=2026-12-10T00:00:00.000Z&limit=200"
 ```
+
+### What happens on each successful GET
+
+1. GigKaro authenticates your key.  
+2. Builds the candidate list (optionally filtered by `pendingOnly` **for your key only**).  
+3. Marks returned rows as **shared** for your key (does not overwrite `onboarded` / `not_onboarded`).  
+4. Returns JSON including `vendorStatus` for your key.  
+5. Logs the request for GigKaro admin tracking.
+
+Same candidate can be shared with **different keys** independently.
 
 ---
 
-## 5. Success response
+## 4. Pull response
 
-**HTTP status:** `200 OK`
+**HTTP:** `200 OK`
 
 ```json
 {
@@ -118,9 +110,14 @@ curl -sS \
     "City",
     "Locality",
     "Applied at",
-    "Record id"
+    "Record id",
+    "Vendor status"
   ],
-  "count": 2,
+  "count": 1,
+  "key": {
+    "id": "674f1a2b3c4d5e6f78901234",
+    "label": "Acme CRM"
+  },
   "candidates": [
     {
       "name": "Ravi Kumar",
@@ -131,44 +128,88 @@ curl -sS \
       "appliedAt": "2026-12-10T10:15:00.000Z",
       "recordId": "674f1a2b3c4d5e6f78901234",
       "source": "gigkaro",
-      "exportId": "gk:674f1a2b3c4d5e6f78901234"
-    },
-    {
-      "name": "Anita S",
-      "mobile": "9123456780",
-      "bike": "No",
-      "city": "Hyderabad",
-      "locality": "Madhapur",
-      "appliedAt": "2026-12-10T11:02:00.000Z",
-      "recordId": "sheet-source-key",
-      "source": "sheet",
-      "exportId": "sh:sheet-source-key"
+      "exportId": "gk:674f1a2b3c4d5e6f78901234",
+      "vendorStatus": "shared"
     }
   ]
 }
 ```
 
-### Response fields
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `headers` | string[] | Column names aligned with GigKaro output sheets |
-| `count` | number | Number of candidates in this response |
-| `candidates` | array | Candidate objects (see below) |
-
-### Candidate object
+### Candidate fields
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `name` | string | Candidate name |
 | `mobile` | string | Mobile number |
-| `bike` | string | Always `"No"` for this feed |
+| `bike` | string | Always `"No"` |
 | `city` | string | City (may be empty) |
 | `locality` | string | Locality (may be empty) |
-| `appliedAt` | string | Application time (ISO-8601 UTC) |
-| `recordId` | string | Internal record identifier |
+| `appliedAt` | string | ISO-8601 UTC |
+| `recordId` | string | Internal id |
 | `source` | string | `"gigkaro"` or `"sheet"` |
-| `exportId` | string | Stable unique id for deduplication (`gk:…` or `sh:…`) |
+| `exportId` | string | Stable unique id — **use this as your primary key** (`gk:…` or `sh:…`) |
+| `vendorStatus` | string | Your key’s status: `shared`, `onboarded`, or `not_onboarded` |
+
+---
+
+## 5. Update onboard status
+
+After you process a lead, report status for **your key**.
+
+```http
+PATCH https://api.gigkaro.in/api/client/output-candidates/status
+Content-Type: application/json
+X-Api-Key: YOUR_API_KEY
+```
+
+### Status values
+
+| Status | Meaning |
+|--------|---------|
+| `shared` | Received / still in progress (default after GET) |
+| `onboarded` | Candidate onboarded |
+| `not_onboarded` | Not onboarded |
+
+### Single update
+
+```bash
+curl -sS -X PATCH \
+  -H "X-Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"exportId":"gk:674f1a2b3c4d5e6f78901234","status":"onboarded"}' \
+  "https://api.gigkaro.in/api/client/output-candidates/status"
+```
+
+### Batch update (max 200)
+
+```bash
+curl -sS -X PATCH \
+  -H "X-Api-Key: YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "updates": [
+      {"exportId":"gk:674f1a2b3c4d5e6f78901234","status":"onboarded","note":"joined"},
+      {"exportId":"gk:674f1a2b3c4d5e6f78901235","status":"not_onboarded"}
+    ]
+  }' \
+  "https://api.gigkaro.in/api/client/output-candidates/status"
+```
+
+### Status response
+
+```json
+{
+  "key": { "id": "…", "label": "Acme CRM" },
+  "updated": 1,
+  "results": [
+    {
+      "exportId": "gk:674f1a2b3c4d5e6f78901234",
+      "status": "onboarded",
+      "statusUpdatedAt": "2026-12-14T10:30:00.000Z"
+    }
+  ]
+}
+```
 
 ---
 
@@ -176,19 +217,9 @@ curl -sS \
 
 | Limit | Value |
 |-------|--------|
-| Requests per API key | **60 per rolling minute** |
+| Per API key | **60 requests / rolling minute** |
 
-Response headers:
-
-| Header | Meaning |
-|--------|---------|
-| `X-RateLimit-Limit` | Max requests allowed in the window |
-| `X-RateLimit-Remaining` | Remaining requests in the current window |
-| `Retry-After` | Seconds to wait when limited (on `429` only) |
-
-If you exceed the limit:
-
-**HTTP status:** `429 Too Many Requests`
+Headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After` (on `429`).
 
 ```json
 {
@@ -199,62 +230,37 @@ If you exceed the limit:
 }
 ```
 
-Wait for `retryAfterSeconds` (or the `Retry-After` header), then retry.
+---
+
+## 7. Errors
+
+| HTTP | When |
+|------|------|
+| `400` | Bad query or status body |
+| `401` | Missing / invalid / disabled key |
+| `429` | Rate limited |
+| `503` | API not configured |
+| `500` | Server error |
 
 ---
 
-## 7. Error responses
+## 8. Suggested vendor flow
 
-| HTTP status | When |
-|-------------|------|
-| `400` | Invalid query (for example bad `since`) |
-| `401` | Missing or invalid API key |
-| `429` | Rate limit exceeded |
-| `503` | API not configured on server |
-| `500` | Unexpected server error |
-
-Example:
-
-```json
-{
-  "error": "Invalid API key."
-}
-```
-
-```json
-{
-  "error": "since must be a valid ISO date."
-}
-```
-
----
-
-## 8. Integration guidelines
-
-1. **Authenticate** every call with your API key.
-2. **Deduplicate** using `exportId` (recommended primary key on your side).
-3. Prefer **incremental pulls** with `since` (store the latest successful `appliedAt`).
-4. Keep polling modest (for example every few minutes). Stay under **60 requests/minute**.
-5. Treat empty `city` / `locality` as valid.
-6. Do not log or expose the API key.
-7. Use HTTPS only.
-
-### Suggested sync flow
-
-1. Call with `limit=500` (or higher, up to 2000).
-2. Upsert rows by `exportId`.
-3. Save the newest `appliedAt` from the batch.
-4. Next run: call again with `since=<saved appliedAt>`.
+1. Poll every few minutes:  
+   `GET .../output-candidates?pendingOnly=true&limit=100`
+2. Upsert in your CRM by `exportId`.
+3. When outcome is known,  
+   `PATCH .../output-candidates/status` with `onboarded` or `not_onboarded`.
+4. Stay under **60 req/min**.
+5. Never log the API key.
 
 ---
 
 ## 9. Support
 
-For API host, credentials, or integration issues, contact the GigKaro team.
+Contact GigKaro with:
 
-Please include:
-
-- Timestamp of the request (UTC)
-- HTTP status code
-- Request path + query string (**without** the API key)
-- Short description of the issue
+- UTC timestamp  
+- HTTP status  
+- Path + query (**without** the API key)  
+- Short description of the issue  

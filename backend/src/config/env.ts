@@ -59,6 +59,13 @@ export const env = {
   googleFreshnessEnabled: /^(1|true|yes)$/i.test(
     process.env.GOOGLE_FRESHNESS_ENABLED || "",
   ),
+  /**
+   * Activate Pending jobs with scheduledActivateAt during IST 09:00–20:00.
+   * Default on; set JOB_PUBLISH_SCHEDULER_ENABLED=false to disable.
+   */
+  jobPublishSchedulerEnabled: !/^(0|false|no)$/i.test(
+    process.env.JOB_PUBLISH_SCHEDULER_ENABLED || "true",
+  ),
   googleIndexingBatchSize: Math.max(
     1,
     Math.min(100, Number(process.env.GOOGLE_INDEXING_BATCH_SIZE || 50) || 50),

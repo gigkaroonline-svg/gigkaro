@@ -42,6 +42,12 @@ import {
   pushOutputSheetHandler,
 } from "../controllers/outputSheetController.js";
 import {
+  clientApiTracking,
+  createClientApiKey,
+  deleteClientApiKey,
+  patchClientApiKey,
+} from "../controllers/clientApiAdminController.js";
+import {
   createAdminBlog,
   deleteAdminBlog,
   listAdminBlogs,
@@ -93,6 +99,10 @@ adminRouter.post("/output-sheets", createOutputSheet);
 adminRouter.patch("/output-sheets/:id", patchOutputSheet);
 adminRouter.delete("/output-sheets/:id", deleteOutputSheet);
 adminRouter.post("/output-sheets/:id/push", pushOutputSheetHandler);
+adminRouter.get("/client-api", clientApiTracking);
+adminRouter.post("/client-api/keys", createClientApiKey);
+adminRouter.patch("/client-api/keys/:id", patchClientApiKey);
+adminRouter.delete("/client-api/keys/:id", deleteClientApiKey);
 adminRouter.patch("/applications/:id/partner", patchApplicationLocality);
 adminRouter.post("/applications/:id/partner/reassign", reassignApplicationPartnerCheck);
 adminRouter.post("/partner/reassign", reassignPartnerLeadCheck);
