@@ -7,9 +7,15 @@ import { SavedJob } from "../models/SavedJob.js";
 import { User } from "../models/User.js";
 import type { AuthRequest } from "../middleware/auth.js";
 import { serializeUser } from "../middleware/auth.js";
+import { categoryGroupId } from "../data/taxonomy.js";
 import { serializeJob } from "../utils/jobs.js";
 import { sendApplicationWhatsApp } from "../utils/whatsapp.js";
 import { enqueueApplicationCheck } from "../services/partnerCheck.js";
+
+function needsWorkPreferences(category: string) {
+  const group = categoryGroupId(String(category || ""));
+  return group === "delivery" || group === "logistics";
+}
 
 const attributionBody = z
   .object({
@@ -29,11 +35,11 @@ const applicationBody = z.object({
   jobId: z.string().min(1),
   name: z.string().trim().min(2),
   mobile: z.string().regex(/^[6-9]\d{9}$/),
+  gender: z.enum(["Male", "Female", "Other"]),
   pincode: z.string().regex(/^[1-9]\d{5}$/),
-  bike: z.string().min(1),
-  licence: z.string().min(1),
-  pan: z.string().min(1),
-  joining: z.string().min(1),
+  bike: z.string().optional().default(""),
+  licence: z.string().optional().default(""),
+  pan: z.string().optional().default(""),
   attribution: attributionBody,
 });
 
@@ -93,6 +99,7 @@ function serializeApplication(
     jobId: unknown;
     name: string;
     mobile: string;
+    gender?: string;
     pincode: string;
     bike: string;
     licence: string;
@@ -114,6 +121,7 @@ function serializeApplication(
     jobId,
     name: app.name,
     mobile: app.mobile,
+    gender: app.gender || "",
     pincode: app.pincode,
     bike: app.bike,
     licence: app.licence,
@@ -168,6 +176,19 @@ export async function createApplication(
       return;
     }
 
+    const requireWorkPrefs = needsWorkPreferences(String(job.category || ""));
+    if (
+      requireWorkPrefs &&
+      (!parsed.data.bike?.trim() ||
+        !parsed.data.licence?.trim() ||
+        !parsed.data.pan?.trim())
+    ) {
+      res.status(400).json({
+        error: "Choose answers for bike, licence and PAN card.",
+      });
+      return;
+    }
+
     const existing = await Application.findOne({
       $or: [
         ...(req.userId
@@ -186,7 +207,7 @@ export async function createApplication(
 
     try {
       // Authenticated apply: keep name / mobile / pincode from the user profile.
-      // Only bike / licence / pan / joining may change from the apply form.
+      // Only bike / licence / pan may change from the apply form.
       let name = parsed.data.name;
       let mobile = parsed.data.mobile;
       let pincode = parsed.data.pincode;
@@ -203,14 +224,18 @@ export async function createApplication(
       }
 
       const attr = parsed.data.attribution || {};
+      const bike = requireWorkPrefs ? parsed.data.bike : "";
+      const licence = requireWorkPrefs ? parsed.data.licence : "";
+      const pan = requireWorkPrefs ? parsed.data.pan : "";
       const app = await Application.create({
         name,
         mobile,
+        gender: parsed.data.gender,
         pincode,
-        bike: parsed.data.bike,
-        licence: parsed.data.licence,
-        pan: parsed.data.pan,
-        joining: parsed.data.joining,
+        bike,
+        licence,
+        pan,
+        joining: "",
         ...(req.userId ? { userId: req.userId } : {}),
         jobId: job._id,
         status: "Applied",
@@ -227,13 +252,12 @@ export async function createApplication(
         },
       });
 
-      if (req.userId) {
+      if (req.userId && requireWorkPrefs) {
         await User.findByIdAndUpdate(req.userId, {
           $set: {
-            "profile.bike": parsed.data.bike,
-            "profile.licence": parsed.data.licence,
-            "profile.pan": parsed.data.pan,
-            "profile.joining": parsed.data.joining,
+            "profile.bike": bike,
+            "profile.licence": licence,
+            "profile.pan": pan,
           },
         });
       }

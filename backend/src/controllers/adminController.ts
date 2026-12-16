@@ -983,6 +983,7 @@ export async function listAdminApplications(
       jobId: string;
       name: string;
       mobile: string;
+      gender: string;
       pincode: string;
       location: string;
       bike: string;
@@ -1053,6 +1054,7 @@ export async function listAdminApplications(
                 : String(a.jobId)),
             name: a.name,
             mobile: a.mobile,
+            gender: a.gender || "",
             pincode: a.pincode,
             location: locationLabelForPincode(a.pincode),
             bike: a.bike,
@@ -1117,6 +1119,7 @@ export async function listAdminApplications(
         jobId: "",
         name: ordered.find((lead) => lead.name)?.name || "",
         mobile: first.phone,
+        gender: "",
         pincode: "",
         location: place,
         bike: "",
@@ -1285,6 +1288,7 @@ export async function patchAdminApplication(
         jobId: job?.id || String(app.jobId),
         name: app.name,
         mobile: app.mobile,
+        gender: app.gender || "",
         pincode: app.pincode,
         bike: app.bike,
         licence: app.licence,
