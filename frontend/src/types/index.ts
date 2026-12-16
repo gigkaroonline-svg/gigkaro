@@ -53,6 +53,7 @@ export type Application = {
   jobId: string;
   name: string;
   mobile: string;
+  gender: string;
   pincode: string;
   bike: string;
   licence: string;
