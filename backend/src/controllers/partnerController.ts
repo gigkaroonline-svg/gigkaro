@@ -207,6 +207,7 @@ export async function listCombinedApplications(
   try {
     const requestedPage = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const q = String(req.query.q || "").trim();
     const role = req.user?.role || "";
     const isAdmin = role === "admin";
     // Non-admins only see sheet rows whose manager email matches them (or their manager).
@@ -227,7 +228,17 @@ export async function listCombinedApplications(
     }
 
     if (source !== "sheet") {
-      const applications = await Application.find().select("createdAt").sort({ createdAt: -1 }).lean();
+      const appFilter: Record<string, unknown> = {};
+      if (q) {
+        appFilter.$or = [
+          { name: new RegExp(q, "i") },
+          { mobile: new RegExp(q, "i") },
+        ];
+      }
+      const applications = await Application.find(appFilter)
+        .select("createdAt")
+        .sort({ createdAt: -1 })
+        .lean();
       for (const application of applications) {
         index.push({
           kind: "gigkaro",
@@ -241,6 +252,12 @@ export async function listCombinedApplications(
       const sheetFilter: Record<string, unknown> = { source: "gsheet" };
       if (managerKeys) {
         sheetFilter.managerKey = { $in: managerKeys };
+      }
+      if (q) {
+        sheetFilter.$or = [
+          { name: new RegExp(q, "i") },
+          { phone: new RegExp(q, "i") },
+        ];
       }
       const sheetLeads = await PartnerLead.find(sheetFilter)
         .select("sourceRef clientName createdAt")
