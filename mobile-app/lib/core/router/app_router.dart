@@ -47,11 +47,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (loc == '/') return '/home';
 
       // After OTP, never stay on Login while a session exists.
-      // (Signup is excluded so post-OTP preference/name saves can finish.)
+      // Personal info is required at apply time, not as a post-login gate.
       if (auth.signedIn && loc == '/login') {
-        return auth.hasBasicProfile
-            ? '/home'
-            : '/complete-profile?from=auth';
+        return '/home';
       }
 
       final needsAuth = loc == '/saved' ||

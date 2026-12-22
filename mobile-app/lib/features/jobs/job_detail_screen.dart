@@ -122,25 +122,30 @@ class _JobDetailScreenState extends ConsumerState<JobDetailScreen> {
         return;
       }
 
-      // Complete Profile collects basics (name/gender/DOB/bike/PAN/joining).
-      // Licence + pincode are finished on the Apply form itself.
+      // Only Personal Information is required before apply.
+      // Preferred location / categories / work prefs are never required here.
+      final key = job.slug.isNotEmpty ? job.slug : job.id;
       if (!ref.read(authProvider).hasBasicProfile) {
-        final completed =
-            await context.push<bool>('/complete-profile?from=apply');
+        // Pass job key so Save & continue can open Apply directly
+        // (avoids fragile pop → re-push through job detail).
+        final completed = await context.push<bool>(
+          '/complete-profile?from=apply&job=${Uri.encodeComponent(key)}',
+        );
         if (!mounted) return;
-        if (completed != true || !ref.read(authProvider).hasBasicProfile) {
+        // completed == null means Personal Info already navigated to Apply.
+        if (completed == false) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Complete your profile to apply.'),
+              content: Text('Complete your personal information to apply.'),
               duration: Duration(seconds: 2),
             ),
           );
-          return;
         }
+        ref.invalidate(applicationsProvider);
+        return;
       }
 
       if (!mounted) return;
-      final key = job.slug.isNotEmpty ? job.slug : job.id;
       await context.push('/apply/$key');
       if (!mounted) return;
       ref.invalidate(applicationsProvider);

@@ -11,6 +11,12 @@ class AppConstants {
   static const String appName = 'GigKaro';
   static const String tagline = 'Kaam Karo. Kamao.';
 
+  /// Android applicationId — used for Play Store update links.
+  static const String androidPackageId = 'com.earlyjobs.gigkaro';
+
+  static String get playStoreListingUrl =>
+      'https://play.google.com/store/apps/details?id=$androidPackageId';
+
   static const int otpLength = 6;
 
   /// JWT / local session lifetime (matches backend `signToken` `7d`).

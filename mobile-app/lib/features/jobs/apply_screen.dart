@@ -73,15 +73,17 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
     _joining =
         applicant.joining.trim().isNotEmpty == true ? applicant.joining : null;
 
+    // Gate readiness on apply answers only — never on preferred location /
+    // categories / work preferences. Bike / PAN / joining are often already
+    // set from Personal Information; only licence may still be missing.
     final basicsOk = _nameController.text.trim().length >= 2 &&
         RegExp(r'^[6-9]\d{9}$').hasMatch(_mobileController.text.trim()) &&
         RegExp(r'^[1-9]\d{5}$').hasMatch(_pincodeController.text.trim());
     final prefsOk =
         _bike != null && _licence != null && _pan != null && _joining != null;
-    final complete = auth.hasCompleteApplyProfile && basicsOk && prefsOk;
 
-    // Name / mobile / pincode are locked from profile — skip step 1 when present.
-    if (complete) {
+    // All apply fields ready → review & submit. Otherwise collect what's missing.
+    if (basicsOk && prefsOk) {
       _step = 0;
     } else if (basicsOk) {
       _step = 2;
@@ -175,13 +177,14 @@ class _ApplyScreenState extends ConsumerState<ApplyScreen> {
     String? pincodeError;
 
     if (name.length < 2) {
-      nameError = 'Complete your profile to set your name.';
+      nameError = 'Complete your personal information to set your name.';
     }
     if (!RegExp(r'^[6-9]\d{9}$').hasMatch(mobile)) {
-      mobileError = 'Complete your profile to set your mobile number.';
+      mobileError = 'Complete your personal information to set your mobile.';
     }
     if (!RegExp(r'^[1-9]\d{5}$').hasMatch(pincode)) {
-      pincodeError = 'Complete your profile to set your pincode.';
+      // Job/location prefs are optional; use job pin when profile has none.
+      pincodeError = 'This job needs a valid pincode to apply.';
     }
 
     setState(() {
