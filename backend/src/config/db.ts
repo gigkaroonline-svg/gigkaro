@@ -17,13 +17,15 @@ export async function connectDb() {
 
   if (useMemory) {
     usingMemoryDb = true;
-    memoryServer = await MongoMemoryServer.create();
+    memoryServer = await MongoMemoryServer.create({
+      instance: { launchTimeout: 60000 },
+    });
     uri = memoryServer.getUri("gigkaro");
     console.log("Using in-memory MongoDB (set MONGODB_URI to a real server for persistence)");
   }
 
   try {
-    await mongoose.connect(uri);
+    await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000 });
     console.log("MongoDB connected");
   } catch (err) {
     if (useMemory) throw err;
@@ -32,7 +34,9 @@ export async function connectDb() {
       err instanceof Error ? err.message : err,
     );
     usingMemoryDb = true;
-    memoryServer = await MongoMemoryServer.create();
+    memoryServer = await MongoMemoryServer.create({
+      instance: { launchTimeout: 60000 },
+    });
     uri = memoryServer.getUri("gigkaro");
     await mongoose.connect(uri);
     console.log("MongoDB connected (in-memory fallback)");

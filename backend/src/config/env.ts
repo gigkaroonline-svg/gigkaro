@@ -7,11 +7,35 @@ function parseIdentifiers(raw: string | undefined) {
     .filter(Boolean);
 }
 
+function parseCorsOrigins(raw: string | undefined) {
+  const configured = (raw || "http://127.0.0.1:3000")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const origins = new Set(configured);
+  for (const origin of configured) {
+    try {
+      const url = new URL(origin);
+      if (url.hostname === "localhost") {
+        url.hostname = "127.0.0.1";
+        origins.add(url.origin);
+      } else if (url.hostname === "127.0.0.1") {
+        url.hostname = "localhost";
+        origins.add(url.origin);
+      }
+    } catch {
+      // Keep the configured value even if it is not a URL.
+    }
+  }
+  return [...origins];
+}
+
 export const env = {
   port: Number(process.env.PORT || 5000),
   mongoUri: process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/gigkaro",
   jwtSecret: process.env.JWT_SECRET || "gigkaro-dev-secret",
   corsOrigin: process.env.CORS_ORIGIN || "http://127.0.0.1:3000",
+  corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
   smsGupshupUserId: process.env.SMS_GUPSHUP_USERID || "",
   smsGupshupPassword: process.env.SMS_GUPSHUP_PASSWORD || "",
   smsGupshupUrl: (

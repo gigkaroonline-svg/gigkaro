@@ -5,7 +5,6 @@ import { Application } from "../models/Application.js";
 import { PartnerCheckSettings } from "../models/PartnerCheckSettings.js";
 import { PartnerLead } from "../models/PartnerLead.js";
 import { SheetSource } from "../models/SheetSource.js";
-import { User } from "../models/User.js";
 import type { AuthRequest } from "../middleware/auth.js";
 import {
   captureSheetBaseline,
@@ -88,22 +87,22 @@ const sheetObject = z.object({
   active: z.boolean().optional(),
 });
 
-/** Emails that unlock sheet rows for this staff user (own email + manager email for recruiters). */
-async function sheetManagerEmailsForUser(user: {
-  role?: string;
+function loggedInEmail(user?: {
   email?: string | null;
   profile?: { email?: string | null } | null;
-  managerId?: { toString(): string } | null;
-}) {
-  const emails = new Set<string>();
-  const own = normalizeEmail(user.email || user.profile?.email);
-  if (own) emails.add(own);
-  if (user.role === "recruiter" && user.managerId) {
-    const manager = await User.findById(user.managerId).select("email profile.email");
-    const managerEmail = normalizeEmail(manager?.email || manager?.profile?.email);
-    if (managerEmail) emails.add(managerEmail);
-  }
-  return [...emails];
+} | null) {
+  return normalizeEmail(user?.email || user?.profile?.email);
+}
+
+/** Partner leads whose manager email is this staff user's login email. */
+function managerEmailMatches(email: string) {
+  const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return {
+    $or: [
+      { managerKey: email },
+      { managerEmail: { $regex: `^${escaped}$`, $options: "i" } },
+    ],
+  };
 }
 
 function refineSheetMatch(
@@ -195,9 +194,12 @@ function isoDate(value: unknown) {
   return value instanceof Date ? value.toISOString() : "";
 }
 
-type CombinedIndex =
-  | { kind: "gigkaro"; id: string; createdAt: string }
-  | { kind: "sheet"; key: string; leadIds: string[]; createdAt: string };
+type CombinedIndex = {
+  kind: "gigkaro" | "sheet";
+  key: string;
+  leadIds: string[];
+  createdAt: string;
+};
 
 export async function listCombinedApplications(
   req: AuthRequest,
@@ -210,105 +212,81 @@ export async function listCombinedApplications(
     const q = String(req.query.q || "").trim();
     const role = req.user?.role || "";
     const isAdmin = role === "admin";
-    // Non-admins only see sheet rows whose manager email matches them (or their manager).
-    const source = isAdmin
-      ? req.query.source === "gigkaro" || req.query.source === "sheet"
+    const source =
+      isAdmin && (req.query.source === "gigkaro" || req.query.source === "sheet")
         ? req.query.source
-        : ""
-      : "sheet";
-    const index: CombinedIndex[] = [];
-
-    let managerKeys: string[] | null = null;
+        : "";
+    const clauses: Record<string, unknown>[] = [];
+    if (source === "sheet") clauses.push({ source: "gsheet" });
+    else if (source === "gigkaro") clauses.push({ source: "gigkaro" });
     if (!isAdmin) {
-      managerKeys = await sheetManagerEmailsForUser(req.user!);
-      if (!managerKeys.length) {
+      const email = loggedInEmail(req.user);
+      if (!email) {
         res.json({ rows: [], page: 1, limit, total: 0, pages: 1 });
         return;
       }
+      clauses.push(managerEmailMatches(email));
     }
-
-    if (source !== "sheet") {
-      const appFilter: Record<string, unknown> = {};
-      if (q) {
-        appFilter.$or = [
-          { name: new RegExp(q, "i") },
-          { mobile: new RegExp(q, "i") },
-        ];
-      }
-      const applications = await Application.find(appFilter)
-        .select("createdAt")
-        .sort({ createdAt: -1 })
-        .lean();
-      for (const application of applications) {
-        index.push({
-          kind: "gigkaro",
-          id: application._id.toString(),
-          createdAt: isoDate(application.createdAt),
-        });
-      }
-    }
-
-    if (source !== "gigkaro") {
-      const sheetFilter: Record<string, unknown> = { source: "gsheet" };
-      if (managerKeys) {
-        sheetFilter.managerKey = { $in: managerKeys };
-      }
-      if (q) {
-        sheetFilter.$or = [
+    if (q) {
+      clauses.push({
+        $or: [
           { name: new RegExp(q, "i") },
           { phone: new RegExp(q, "i") },
-        ];
-      }
-      const sheetLeads = await PartnerLead.find(sheetFilter)
-        .select("sourceRef clientName createdAt")
-        .lean();
-      const groups = new Map<string, { leadIds: string[]; createdAt: string }>();
-      for (const lead of sheetLeads) {
-        const key = sheetGroupKey(lead.sourceRef, lead.clientName);
-        const createdAt = isoDate(lead.createdAt);
-        const group = groups.get(key);
-        if (!group) {
-          groups.set(key, { leadIds: [lead._id.toString()], createdAt });
-          continue;
-        }
-        group.leadIds.push(lead._id.toString());
-        if (createdAt > group.createdAt) group.createdAt = createdAt;
-      }
-      for (const [key, group] of groups) {
-        index.push({ kind: "sheet", key, leadIds: group.leadIds, createdAt: group.createdAt });
-      }
+        ],
+      });
     }
-
-    index.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    const leadFilter = clauses.length ? { $and: clauses } : {};
+    const partnerLeads = await PartnerLead.find(leadFilter)
+      .select("source sourceRef clientName createdAt")
+      .lean();
+    const groups = new Map<string, CombinedIndex>();
+    for (const lead of partnerLeads) {
+      const kind = lead.source === "gsheet" ? "sheet" : "gigkaro";
+      const key = sheetGroupKey(lead.sourceRef, lead.clientName);
+      const mapKey = `${kind}:${key}`;
+      const createdAt = isoDate(lead.createdAt);
+      const group = groups.get(mapKey);
+      if (!group) {
+        groups.set(mapKey, {
+          kind,
+          key,
+          leadIds: [lead._id.toString()],
+          createdAt,
+        });
+        continue;
+      }
+      group.leadIds.push(lead._id.toString());
+      if (createdAt > group.createdAt) group.createdAt = createdAt;
+    }
+    const index = [...groups.values()].sort((a, b) =>
+      (b.createdAt || "").localeCompare(a.createdAt || ""),
+    );
     const total = index.length;
     const pages = Math.max(1, Math.ceil(total / limit));
     const page = Math.min(requestedPage, pages);
     const window = index.slice((page - 1) * limit, page * limit);
-    const applicationIds = window.flatMap((row) => (row.kind === "gigkaro" ? [row.id] : []));
-    const sheetLeadIds = window.flatMap((row) => (row.kind === "sheet" ? row.leadIds : []));
-    const [applications, gigkaroLeads, sheetLeadDocs, sources] = await Promise.all([
-      applicationIds.length
-        ? Application.find({ _id: { $in: applicationIds } }).populate("jobId", "title company city locality")
+    const leadIds = window.flatMap((row) => row.leadIds);
+    const gigkaroIds = window.flatMap((row) =>
+      row.kind === "gigkaro" && /^[a-f\d]{24}$/i.test(row.key) ? [row.key] : [],
+    );
+    const hasSheet = window.some((row) => row.kind === "sheet");
+    const [leadDocs, applications, sources] = await Promise.all([
+      leadIds.length ? PartnerLead.find({ _id: { $in: leadIds } }) : [],
+      gigkaroIds.length
+        ? Application.find({ _id: { $in: gigkaroIds } }).populate(
+            "jobId",
+            "title company city locality",
+          )
         : [],
-      applicationIds.length
-        ? PartnerLead.find({ source: "gigkaro", applicationIds: { $in: applicationIds } }).sort({ priority: 1 })
-        : [],
-      sheetLeadIds.length ? PartnerLead.find({ _id: { $in: sheetLeadIds } }) : [],
-      sheetLeadIds.length ? SheetSource.find().select("name spreadsheetId tab") : [],
+      hasSheet ? SheetSource.find().select("name spreadsheetId tab") : [],
     ]);
-    const applicationById = new Map(applications.map((application) => [application._id.toString(), application]));
-    const leadsByApplication = new Map<string, typeof gigkaroLeads>();
-    for (const lead of gigkaroLeads) {
-      for (const id of lead.applicationIds || []) {
-        const key = id.toString();
-        const list = leadsByApplication.get(key) || [];
-        list.push(lead);
-        leadsByApplication.set(key, list);
-      }
-    }
-    const sheetLeadById = new Map(sheetLeadDocs.map((lead) => [lead._id.toString(), lead]));
+    const leadById = new Map(leadDocs.map((lead) => [lead._id.toString(), lead]));
+    const applicationById = new Map(
+      applications.map((application) => [application._id.toString(), application]),
+    );
     const sheetNameFor = (sourceRef: string) =>
-      sources.find((item) => sourceRef.startsWith(`${item.spreadsheetId}:${item.tab}:`))?.name || "";
+      sources.find((item) => sourceRef.startsWith(`${item.spreadsheetId}:${item.tab}:`))?.name ||
+      "";
     const rows: Array<{
       id: string;
       source: "gigkaro" | "sheet";
@@ -335,65 +313,47 @@ export async function listCombinedApplications(
       createdAt: string;
     }> = [];
     for (const item of window) {
-      if (item.kind === "gigkaro") {
-        const application = applicationById.get(item.id);
-        if (!application) continue;
-        const job = application.jobId as unknown as {
-          title?: string;
-          company?: string;
-          city?: string;
-          locality?: string;
-        } | null;
-        const partner = application.partnerCheck;
-        const checks = (leadsByApplication.get(item.id) || [])
-          .sort((a, b) => (a.priority || 99) - (b.priority || 99))
-          .map((lead) => partnerCheckRow(lead));
-        rows.push({
-          id: `gigkaro:${application._id.toString()}`,
-          source: "gigkaro",
-          name: application.name,
-          mobile: application.mobile,
-          company: job?.company || partner?.clientName || "",
-          city: job?.city || "",
-          locality: job?.locality || "",
-          jobTitle: job?.title || "",
-          partnerStatus: checks.length ? "" : partner?.status || "",
-          detail: checks.length ? "" : partner?.detail || "",
-          checks,
-          createdAt: item.createdAt,
-        });
-        continue;
-      }
       const ordered = item.leadIds
         .flatMap((id) => {
-          const lead = sheetLeadById.get(id);
+          const lead = leadById.get(id);
           return lead ? [lead] : [];
         })
         .sort((a, b) => (a.priority || 99) - (b.priority || 99));
       const first = ordered[0];
       if (!first) continue;
+      const application = item.kind === "gigkaro" ? applicationById.get(item.key) : undefined;
+      const job = application?.jobId as unknown as {
+        title?: string;
+        company?: string;
+        city?: string;
+        locality?: string;
+      } | null;
       rows.push({
-        id: `sheet:${item.key}`,
-        source: "sheet",
-        sheetName: sheetNameFor(first.sourceRef),
-        name: ordered.find((lead) => lead.name)?.name || "",
-        mobile: first.phone,
-        company: "",
-        city: first.city || "",
-        locality: first.locality || "",
-        jobTitle: "",
+        id: `${item.kind}:${item.key}`,
+        source: item.kind,
+        sheetName: item.kind === "sheet" ? sheetNameFor(first.sourceRef) : undefined,
+        name: application?.name || ordered.find((lead) => lead.name)?.name || "",
+        mobile: application?.mobile || first.phone,
+        company: job?.company || "",
+        city: job?.city || first.city || "",
+        locality: job?.locality || first.locality || "",
+        jobTitle: job?.title || "",
         recruiterName:
           ordered.find((lead) => lead.recruiterName)?.recruiterName || first.recruiterName || "",
         managerEmail:
           ordered.find((lead) => lead.managerEmail)?.managerEmail || first.managerEmail || "",
         followUpStatus:
-          ordered.find((lead) => lead.followUpStatus)?.followUpStatus ||
-          first.followUpStatus ||
-          "Applied",
+          item.kind === "sheet"
+            ? ordered.find((lead) => lead.followUpStatus)?.followUpStatus ||
+              first.followUpStatus ||
+              "Applied"
+            : undefined,
         followUpComment:
-          ordered.find((lead) => lead.followUpComment)?.followUpComment ||
-          first.followUpComment ||
-          "",
+          item.kind === "sheet"
+            ? ordered.find((lead) => lead.followUpComment)?.followUpComment ||
+              first.followUpComment ||
+              ""
+            : undefined,
         partnerStatus: "",
         detail: "",
         checks: ordered.map((lead) => partnerCheckRow(lead)),
@@ -446,8 +406,14 @@ export async function patchSheetFollowUp(
     }
 
     if (req.user?.role !== "admin") {
-      const emails = await sheetManagerEmailsForUser(req.user!);
-      const allowed = leads.some((lead) => emails.includes(normalizeEmail(lead.managerKey)));
+      const email = loggedInEmail(req.user);
+      const allowed =
+        !!email &&
+        leads.some(
+          (lead) =>
+            normalizeEmail(lead.managerEmail) === email ||
+            normalizeEmail(lead.managerKey) === email,
+        );
       if (!allowed) {
         res.status(403).json({ error: "You can only update rows assigned to your email." });
         return;

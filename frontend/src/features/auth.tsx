@@ -161,7 +161,7 @@ export function AuthPage({
           {role === "employer"
             ? "Reach local workers, manage applications and build a team in your neighbourhood."
             : role === "admin"
-              ? "Admins, hiring managers and recruiters sign in here to work the application pipeline."
+              ? "Admins, hiring managers, partners and recruiters sign in here to work the application pipeline."
               : "Discover work that fits your life. Save your favourites, apply in minutes and follow your progress."}
         </p>
         <div className="auth-benefits">

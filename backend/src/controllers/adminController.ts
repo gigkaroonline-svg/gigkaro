@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Job } from "../models/Job.js";
 import { Application } from "../models/Application.js";
 import { User } from "../models/User.js";
-import { isStaffRole, recruiterStatuses } from "../auth/roles.js";
+import { isManagerRole, isStaffRole, recruiterStatuses } from "../auth/roles.js";
 import { hashPassword } from "../utils/password.js";
 import { Company } from "../models/Company.js";
 import { Category } from "../models/Category.js";
@@ -604,7 +604,7 @@ function uniqueKeys(keys: Array<string | undefined | null>) {
 async function managerCompanyKeys(managerId: unknown) {
   if (!managerId) return [];
   const manager = await User.findById(managerId).select("role companyKeys");
-  if (!manager || manager.role !== "hiring_manager") return [];
+  if (!manager || !isManagerRole(manager.role)) return [];
   return manager.companyKeys || [];
 }
 
@@ -693,10 +693,10 @@ async function recordManagerAssignment(
   return manager.name || manager.email || "";
 }
 
-async function hiringManagerById(id: string | undefined | null) {
+async function staffManagerById(id: string | undefined | null) {
   if (!id || !mongoose.isValidObjectId(id)) return null;
   const manager = await User.findById(id).select("role name email");
-  if (!manager || manager.role !== "hiring_manager") return null;
+  if (!manager || !isManagerRole(manager.role)) return null;
   return manager;
 }
 
@@ -708,7 +708,7 @@ async function staffCoversApplication(
   if (!user || user.role === "admin") return true;
   const assignedId = assignedTo ? String(assignedTo) : "";
   if (user.role === "recruiter" && assignedId && assignedId === user._id?.toString()) return true;
-  if (user.role === "hiring_manager" && assignedId) {
+  if (isManagerRole(user.role) && assignedId) {
     const recruiter = await User.findById(assignedId).select("role managerId");
     if (
       recruiter?.role === "recruiter" &&
@@ -719,7 +719,7 @@ async function staffCoversApplication(
     }
   }
   const keys =
-    user.role === "hiring_manager"
+    isManagerRole(user.role)
       ? uniqueKeys([
           ...(user.companyKeys || []),
           ...(
@@ -744,7 +744,7 @@ async function applicationScope(user: {
       $or: [{ assignedTo: user._id }, { assignedTo: null, jobId: { $in: jobIds } }],
     };
   }
-  if (user.role === "hiring_manager") {
+  if (isManagerRole(user.role)) {
     const team = await User.find({ role: "recruiter", managerId: user._id }).select(
       "_id companyKeys",
     );
@@ -827,7 +827,7 @@ async function recruiterMatchesForStaff(user: {
     addStaffMatchKeys(byKey, user);
     return byKey;
   }
-  if (user.role === "hiring_manager") {
+  if (isManagerRole(user.role)) {
     addStaffMatchKeys(byKey, user);
     const team = await User.find({ role: "recruiter", managerId: user._id }).select(
       "name email profile.name",
@@ -849,7 +849,7 @@ export async function listAdminApplications(
     const q = String(req.query.q || "").trim();
     const clauses: Record<string, unknown>[] = [];
     const role = req.user?.role || "";
-    const includeSheets = role === "recruiter" || role === "hiring_manager";
+    const includeSheets = role === "recruiter" || isManagerRole(role);
     if (req.user && includeSheets) {
       const scope = await applicationScope(req.user);
       if (scope) clauses.push(scope);
@@ -1215,9 +1215,9 @@ export async function patchAdminApplication(
     const update: { status?: (typeof appStatuses)[number]; assignedTo?: mongoose.Types.ObjectId | null } = {};
 
     if (parsed.data.assignedTo !== undefined) {
-      if (role !== "admin" && role !== "hiring_manager") {
+      if (role !== "admin" && !isManagerRole(role)) {
         res.status(403).json({
-          error: "Only an admin or hiring manager can assign a recruiter.",
+          error: "Only an admin, hiring manager, or partner can assign a recruiter.",
         });
         return;
       }
@@ -1235,7 +1235,7 @@ export async function patchAdminApplication(
           return;
         }
         if (
-          role === "hiring_manager" &&
+          isManagerRole(role) &&
           String(recruiter.managerId || "") !== req.userId
         ) {
           res.status(403).json({ error: "You can only assign recruiters on your team." });
@@ -1315,12 +1315,13 @@ export async function listAdminUsers(
     const q = String(req.query.q || "").trim();
     const filter: Record<string, unknown> = {};
     if (role === "staff") {
-      filter.role = { $in: ["admin", "hiring_manager", "recruiter"] };
+      filter.role = { $in: ["admin", "hiring_manager", "partner", "recruiter"] };
     } else if (
       role === "candidate" ||
       role === "employer" ||
       role === "admin" ||
       role === "hiring_manager" ||
+      role === "partner" ||
       role === "recruiter"
     ) {
       filter.role = role;
@@ -1379,11 +1380,11 @@ export async function listStaff(
     const role = String(req.query.role || "");
     const filter: Record<string, unknown> = {
       role:
-        role === "recruiter" || role === "hiring_manager"
+        role === "recruiter" || role === "hiring_manager" || role === "partner"
           ? role
-          : { $in: ["hiring_manager", "recruiter"] },
+          : { $in: ["hiring_manager", "partner", "recruiter"] },
     };
-    if (req.user?.role === "hiring_manager") {
+    if (isManagerRole(req.user?.role)) {
       filter.role = "recruiter";
       filter.managerId = req.user._id;
     }
@@ -1414,11 +1415,164 @@ export async function listStaff(
   }
 }
 
+const TEAM_CALL_STATUSES = [
+  "interested",
+  "notInterested",
+  "notReachable",
+  "ringingNotReachable",
+  "callbackRequested",
+  "schedule",
+  "inProgression",
+  "notRelevant",
+  "wrongNumber",
+  "dnd",
+  "switchedOff",
+  "salaryIssue",
+  "locationIssue",
+  "alreadyEmployed",
+  "interviewScheduled",
+  "interviewCompleted",
+  "joined",
+  "notJoined",
+] as const;
+
+function isoDayValue(value: unknown) {
+  const raw = String(value || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : "";
+}
+
+function istDayStart(isoDate: string) {
+  return new Date(`${isoDate}T00:00:00+05:30`);
+}
+
+function emptyStatusCounts() {
+  return Object.fromEntries(TEAM_CALL_STATUSES.map((status) => [status, 0])) as Record<
+    (typeof TEAM_CALL_STATUSES)[number],
+    number
+  >;
+}
+
+export async function listTeamCallStatus(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const fromQuery = isoDayValue(req.query.from);
+    const toQuery = isoDayValue(req.query.to);
+    const fromDay = fromQuery || toQuery || today;
+    const toDay = toQuery || fromQuery || today;
+    const from = istDayStart(fromDay);
+    const to = new Date(istDayStart(toDay).getTime() + 24 * 60 * 60 * 1000);
+    if (to.getTime() <= from.getTime()) {
+      res.status(400).json({ error: "Choose a valid date range." });
+      return;
+    }
+
+    const search = String(req.query.q || "").trim();
+    const peopleFilter: Record<string, unknown> = isManagerRole(req.user?.role)
+      ? {
+          $or: [
+            { _id: req.user?._id },
+            { role: "recruiter", managerId: req.user?._id },
+          ],
+        }
+      : { role: { $in: ["hiring_manager", "partner", "recruiter"] } };
+    if (search) {
+      peopleFilter.$and = [
+        {
+          $or: [
+            { name: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
+            { email: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
+          ],
+        },
+      ];
+    }
+
+    const requestedPage = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+
+    const people = await User.find(peopleFilter)
+      .select("name email role managerId")
+      .sort({ name: 1, email: 1 });
+    const peopleIds = people.map((person) => person._id);
+    const logs = peopleIds.length
+      ? await mongoose.connection
+          .collection("recruit_call_logs")
+          .find({
+            recruiterId: { $in: peopleIds },
+            startedAt: { $gte: from, $lt: to },
+          })
+          .project({ recruiterId: 1, disposition: 1 })
+          .toArray()
+      : [];
+
+    const counts = new Map<
+      string,
+      { attempts: number; statuses: Record<(typeof TEAM_CALL_STATUSES)[number], number> }
+    >();
+    for (const person of people) {
+      counts.set(person._id.toString(), { attempts: 0, statuses: emptyStatusCounts() });
+    }
+    for (const log of logs) {
+      const id = String(log.recruiterId || "");
+      const row = counts.get(id);
+      if (!row) continue;
+      row.attempts += 1;
+      const disposition = String(log.disposition || "");
+      if (disposition in row.statuses) {
+        row.statuses[disposition as (typeof TEAM_CALL_STATUSES)[number]] += 1;
+      }
+    }
+
+    const rows = people
+      .map((person) => {
+        const row = counts.get(person._id.toString()) || {
+          attempts: 0,
+          statuses: emptyStatusCounts(),
+        };
+        return {
+          id: person._id.toString(),
+          name: person.name || "",
+          email: person.email || "",
+          role: person.role,
+          attempts: row.attempts,
+          statuses: row.statuses,
+        };
+      })
+      .sort((a, b) => b.attempts - a.attempts || a.name.localeCompare(b.name));
+
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / limit) || 1);
+    const page = Math.min(requestedPage, pages);
+    const paged = rows.slice((page - 1) * limit, page * limit);
+
+    res.json({
+      from: fromDay,
+      to: toDay,
+      statuses: TEAM_CALL_STATUSES,
+      people: paged,
+      page,
+      limit,
+      total,
+      pages,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 const staffUserSchema = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(80),
   email: z.string().email("Enter a valid email address."),
   password: z.string().min(8, "Password must be at least 8 characters.").max(100),
-  role: z.enum(["admin", "hiring_manager", "recruiter"]),
+  role: z.enum(["admin", "hiring_manager", "partner", "recruiter"]),
   companyKeys: z.array(z.string().trim().min(1)).max(50).optional(),
   managerId: z.string().trim().optional(),
 });
@@ -1446,9 +1600,11 @@ export async function createStaffUser(
       return;
     }
     const manager =
-      parsed.data.role === "recruiter" ? await hiringManagerById(parsed.data.managerId) : null;
+      parsed.data.role === "recruiter" ? await staffManagerById(parsed.data.managerId) : null;
     if (parsed.data.role === "recruiter" && !manager) {
-      res.status(400).json({ error: "Choose the hiring manager this recruiter reports to." });
+      res.status(400).json({
+        error: "Choose the hiring manager or partner this recruiter reports to.",
+      });
       return;
     }
     const email = parsed.data.email.toLowerCase();
@@ -1515,7 +1671,7 @@ export async function patchStaffCompanies(
       return;
     }
     const user = await User.findById(req.params.id);
-    if (!user || (user.role !== "hiring_manager" && user.role !== "recruiter")) {
+    if (!user || (!isManagerRole(user.role) && user.role !== "recruiter")) {
       res.status(404).json({ error: "Staff user not found." });
       return;
     }
@@ -1523,9 +1679,11 @@ export async function patchStaffCompanies(
       ? (await User.findById(user.managerId).select("name email"))?.name || ""
       : "";
     if (user.role === "recruiter" && parsed.data.managerId !== undefined) {
-      const manager = await hiringManagerById(parsed.data.managerId);
+      const manager = await staffManagerById(parsed.data.managerId);
       if (!manager) {
-        res.status(400).json({ error: "Choose the hiring manager this recruiter reports to." });
+        res.status(400).json({
+          error: "Choose the hiring manager or partner this recruiter reports to.",
+        });
         return;
       }
       managerName = await recordManagerAssignment(user, manager);
