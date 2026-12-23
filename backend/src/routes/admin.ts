@@ -84,6 +84,7 @@ adminRouter.patch("/applications/:id", applicationStaff, patchAdminApplication);
 adminRouter.get("/all-applications", applicationStaff, listCombinedApplications);
 adminRouter.patch("/all-applications/follow-up", applicationStaff, patchSheetFollowUp);
 adminRouter.get("/staff", hiringManagers, listStaff);
+adminRouter.get("/team/call-status", hiringManagers, listTeamCallStatus);
 
 adminRouter.get("/leads/assignees", hiringManagers, listLeadIntakeAssignees);
 adminRouter.get("/leads/template", hiringManagers, downloadLeadCsvTemplate);
