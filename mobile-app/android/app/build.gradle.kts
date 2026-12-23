@@ -41,10 +41,8 @@ android {
 
     signingConfigs {
         create("release") {
-            check(keystorePropertiesFile.exists()) {
-                "Missing android/key.properties — required for release signing. " +
-                    "Create an upload keystore and key.properties (do not commit either)."
-            }
+            // Debug runs must not require the upload keystore. Release still does.
+            if (!keystorePropertiesFile.exists()) return@create
             // storeFile in key.properties is relative to android/ (same dir as key.properties),
             // not android/app/ — use rootProject.file, not file().
             val releaseStoreFile = rootProject.file(keystoreProperties["storeFile"] as String)
@@ -62,6 +60,16 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val buildingRelease = allTasks.any { it.name.contains("Release", ignoreCase = true) }
+    if (buildingRelease) {
+        check(keystorePropertiesFile.exists()) {
+            "Missing android/key.properties — required for release signing. " +
+                "Create an upload keystore and key.properties (do not commit either)."
         }
     }
 }
