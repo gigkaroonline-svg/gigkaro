@@ -99,6 +99,10 @@ async function main() {
   const { clientRouter } = await import("./routes/client.js");
   app.use("/api/client", clientRouter);
 
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found." });
+  });
+
   app.use(
     (
       err: unknown,
