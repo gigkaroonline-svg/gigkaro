@@ -37,6 +37,7 @@ import {
   Trash2,
   Upload,
   Calendar,
+  Search,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { LogoCropDialog } from "@/components/logo-crop-dialog";
@@ -148,6 +149,7 @@ type AdminApplication = {
   recruiterName?: string;
   name: string;
   mobile: string;
+  gender?: string;
   pincode: string;
   location?: string;
   bike?: string;
@@ -1530,6 +1532,8 @@ function AllApplications() {
   const isAdmin = user?.role === "admin";
   const [rows, setRows] = useState<CombinedApplication[]>([]);
   const [source, setSource] = useState(isAdmin ? "" : "sheet");
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -1545,6 +1549,14 @@ function AllApplications() {
   const canReassignPartner = isAdmin;
   const pageSize = 10;
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQ(q.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+
   async function loadVahanLists() {
     const data = await api<{ options: string[]; cities?: string[] }>(
       "/admin/check-companies",
@@ -1557,6 +1569,7 @@ function AllApplications() {
   async function loadRows(nextPage = page) {
     const params = new URLSearchParams({ page: String(nextPage), limit: String(pageSize) });
     if (source) params.set("source", source);
+    if (debouncedQ) params.set("q", debouncedQ);
     const data = await api<{
       rows: CombinedApplication[];
       page: number;
@@ -1608,7 +1621,7 @@ function AllApplications() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [page, source]);
+  }, [page, source, debouncedQ]);
 
   async function reassignPartner(
     source: "gigkaro" | "sheet",
@@ -1689,24 +1702,37 @@ function AllApplications() {
 
   return (
     <section className="panel stack">
-      <div className="row spread">
+      <div className="admin-panel-toolbar">
         <h2>All applications</h2>
-        {isAdmin ? (
-          <select
-            value={source}
-            onChange={(event) => {
-              setSource(event.target.value);
-              setPage(1);
-            }}
-            aria-label="Source"
-          >
-            <option value="">GigKaro and sheets</option>
-            <option value="gigkaro">GigKaro</option>
-            <option value="sheet">Sheets</option>
-          </select>
-        ) : (
-          <span className="muted">Leads where the manager email matches your account</span>
-        )}
+        <div className="admin-panel-toolbar-actions">
+          <label className="admin-search">
+            <Search size={16} aria-hidden />
+            <input
+              type="search"
+              placeholder="Search..."
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              aria-label="Search by name or mobile"
+            />
+          </label>
+          {isAdmin ? (
+            <select
+              className="admin-toolbar-select"
+              value={source}
+              onChange={(event) => {
+                setSource(event.target.value);
+                setPage(1);
+              }}
+              aria-label="Source"
+            >
+              <option value="">GigKaro and sheets</option>
+              <option value="gigkaro">GigKaro</option>
+              <option value="sheet">Sheets</option>
+            </select>
+          ) : (
+            <span className="muted">Leads where the manager email matches your account</span>
+          )}
+        </div>
       </div>
       {error && (
         <p className="field-error" role="alert">
@@ -1980,6 +2006,8 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
   const [rows, setRows] = useState<AdminApplication[]>([]);
   const [recruiters, setRecruiters] = useState<StaffAccount[]>([]);
   const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -1992,6 +2020,14 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
   const canReassignPartner = user?.role === "admin";
   const pageSize = 20;
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQ(q.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+
   async function load(nextPage = page) {
     try {
       const params = new URLSearchParams({
@@ -1999,6 +2035,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
         limit: String(pageSize),
       });
       if (status) params.set("status", status);
+      if (debouncedQ) params.set("q", debouncedQ);
       const data = await api<{
         applications: AdminApplication[];
         page: number;
@@ -2024,7 +2061,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
   useEffect(() => {
     setLoading(true);
     void load(page);
-  }, [status, page]);
+  }, [status, page, debouncedQ]);
 
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -2041,7 +2078,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
       if (pending) void load(page);
     }, 30000);
     return () => window.clearInterval(timer);
-  }, [status, page]);
+  }, [status, page, debouncedQ]);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -2107,22 +2144,35 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
 
   return (
     <section className="panel stack">
-      <div className="row spread">
+      <div className="admin-panel-toolbar">
         <h2>{mode === "candidates" ? "Candidates" : "Applications"}</h2>
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">All stages</option>
-          {applicationStatuses.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
+        <div className="admin-panel-toolbar-actions">
+          <label className="admin-search">
+            <Search size={16} aria-hidden />
+            <input
+              type="search"
+              placeholder="Search..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Search by name or mobile"
+            />
+          </label>
+          <select
+            className="admin-toolbar-select"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All stages</option>
+            {applicationStatuses.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
       {error && (
         <p className="field-error" role="alert">
@@ -2335,6 +2385,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
               {[
                 ["Name", detail.name],
                 ["Mobile", detail.mobile || "—"],
+                ["Gender", detail.gender || "—"],
                 [
                   "Location",
                   detail.location

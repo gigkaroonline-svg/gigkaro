@@ -209,6 +209,7 @@ export async function listCombinedApplications(
   try {
     const requestedPage = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const q = String(req.query.q || "").trim();
     const role = req.user?.role || "";
     const isAdmin = role === "admin";
     const source =
@@ -225,6 +226,14 @@ export async function listCombinedApplications(
         return;
       }
       clauses.push(managerEmailMatches(email));
+    }
+    if (q) {
+      clauses.push({
+        $or: [
+          { name: new RegExp(q, "i") },
+          { phone: new RegExp(q, "i") },
+        ],
+      });
     }
     const leadFilter = clauses.length ? { $and: clauses } : {};
     const partnerLeads = await PartnerLead.find(leadFilter)

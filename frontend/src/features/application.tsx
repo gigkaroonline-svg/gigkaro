@@ -1,7 +1,7 @@
 "use client";
 import { uiText } from "@/lib/i18n";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,24 +14,41 @@ import {
   DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { categoryGroupId } from "@/data/categories";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiError } from "@/lib/api";
 import { getAttribution, trackEvent } from "@/lib/first-party-analytics";
 import { similarJobsPath } from "@/lib/hub-index";
 import type { Job } from "@/types";
 
-export const applicationSchema = z.object({
-  name: z.string().trim().min(2, "Enter your full name."),
-  mobile: z
-    .string()
-    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number."),
-  pincode: z.string().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode."),
-  bike: z.string().min(1, "Choose an answer."),
-  licence: z.string().min(1, "Choose an answer."),
-  pan: z.string().min(1, "Choose an answer."),
-  joining: z.string().min(1, "Choose when you can join."),
-});
-type Values = z.infer<typeof applicationSchema>;
+export function needsWorkPreferences(category: string) {
+  const group = categoryGroupId(category || "");
+  return group === "delivery" || group === "logistics";
+}
+
+export function makeApplicationSchema(requireWorkPrefs: boolean) {
+  const answer = requireWorkPrefs
+    ? z.string().min(1, "Choose an answer.")
+    : z.string();
+  return z.object({
+    name: z.string().trim().min(2, "Enter your full name."),
+    mobile: z
+      .string()
+      .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number."),
+    gender: z.enum(["Male", "Female", "Other"], {
+      error: "Choose your gender.",
+    }),
+    pincode: z.string().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode."),
+    bike: answer,
+    licence: answer,
+    pan: answer,
+  });
+}
+
+export const applicationSchema = makeApplicationSchema(true);
+type Values = z.infer<ReturnType<typeof makeApplicationSchema>>;
+
+const genderChoices = ["Male", "Female", "Other"] as const;
 
 export const applicationQuestions = [
   { key: "bike", label: "Do you have a bike?", choices: ["Yes", "No"] },
@@ -44,11 +61,6 @@ export const applicationQuestions = [
     key: "pan",
     label: "Do you have a PAN card?",
     choices: ["Yes", "No"],
-  },
-  {
-    key: "joining",
-    label: "When can you join?",
-    choices: ["Immediately", "Within 7 Days", "Later"],
   },
 ] as const;
 
@@ -80,20 +92,28 @@ export function ApplyButton({
   sticky?: boolean;
 }) {
   const { user, ready } = useAuth();
+  const requireWorkPrefs = useMemo(
+    () => needsWorkPreferences(job.category),
+    [job.category],
+  );
+  const schema = useMemo(
+    () => makeApplicationSchema(requireWorkPrefs),
+    [requireWorkPrefs],
+  );
   const [step, setStep] = useState(1);
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const form = useForm<Values>({
-    resolver: zodResolver(applicationSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       name: "",
       mobile: "",
+      gender: undefined,
       pincode: job.pincode || "560034",
       bike: "",
       licence: "",
       pan: "",
-      joining: "",
     },
   });
 
@@ -103,14 +123,20 @@ export function ApplyButton({
 
   useEffect(() => {
     if (!ready || !user) return;
+    const profileGender = user.profile?.gender;
     form.reset({
       name: user.profile?.name || user.name || "",
       mobile: user.profile?.mobile || user.mobile || "",
+      gender:
+        profileGender === "Male" ||
+        profileGender === "Female" ||
+        profileGender === "Other"
+          ? profileGender
+          : undefined,
       pincode: user.profile?.pincode || job.pincode || "560034",
       bike: user.profile?.bike || "",
       licence: user.profile?.licence || "",
       pan: user.profile?.pan || "",
-      joining: user.profile?.joining || "",
     });
     api<{ applications: { jobId: string }[] }>("/applications")
       .then((data) => {
@@ -123,7 +149,7 @@ export function ApplyButton({
   }, [ready, user, job.id, job.pincode]);
 
   async function next() {
-    if (await form.trigger(["name", "mobile", "pincode"])) setStep(2);
+    if (await form.trigger(["name", "mobile", "gender", "pincode"])) setStep(2);
   }
 
   async function submit(values: Values) {
@@ -134,6 +160,9 @@ export function ApplyButton({
         auth: false,
         body: JSON.stringify({
           ...values,
+          bike: requireWorkPrefs ? values.bike : "",
+          licence: requireWorkPrefs ? values.licence : "",
+          pan: requireWorkPrefs ? values.pan : "",
           jobId: job.id,
           attribution: getAttribution(),
         }),
@@ -242,14 +271,20 @@ export function ApplyButton({
           </div>
         ) : (
           <form onSubmit={form.handleSubmit(submit)}>
-            <div className="form-progress">
-              <span className="active" />
-              <span className={step === 2 ? "active" : ""} />
-            </div>
-            <p className="step-caption">
-              {uiText("step")} {step} {uiText("of2")}{" "}
-              {step === 1 ? "BASIC DETAILS" : "WORK PREFERENCES"}
-            </p>
+            {requireWorkPrefs ? (
+              <>
+                <div className="form-progress">
+                  <span className="active" />
+                  <span className={step === 2 ? "active" : ""} />
+                </div>
+                <p className="step-caption">
+                  {uiText("step")} {step} {uiText("of2")}{" "}
+                  {step === 1 ? "BASIC DETAILS" : "WORK PREFERENCES"}
+                </p>
+              </>
+            ) : (
+              <p className="step-caption">BASIC DETAILS</p>
+            )}
             {submitError && (
               <p className="field-error" role="alert">
                 {submitError}
@@ -271,12 +306,6 @@ export function ApplyButton({
                       placeholder: "10-digit mobile number",
                       type: "tel",
                     },
-                    {
-                      key: "pincode",
-                      label: "Your pincode",
-                      placeholder: "6-digit pincode",
-                      type: "text",
-                    },
                   ] as const
                 ).map((f) => (
                   <div className="form-field" key={f.key}>
@@ -287,9 +316,7 @@ export function ApplyButton({
                         id={`apply-${f.key}`}
                         type={f.type}
                         inputMode={f.key === "name" ? "text" : "numeric"}
-                        maxLength={
-                          f.key === "mobile" ? 10 : f.key === "pincode" ? 6 : 80
-                        }
+                        maxLength={f.key === "mobile" ? 10 : 80}
                         placeholder={f.placeholder}
                         {...form.register(f.key)}
                       />
@@ -301,14 +328,68 @@ export function ApplyButton({
                     )}
                   </div>
                 ))}
-                <button
-                  type="button"
-                  className="button button-primary button-full"
-                  onClick={next}
-                >
-                  {uiText("continue")}
-                  <ArrowRight size={17} />
-                </button>
+                <fieldset className="question-field">
+                  <legend>Gender</legend>
+                  <div className="choice-row">
+                    {genderChoices.map((choice) => (
+                      <label
+                        key={choice}
+                        className={
+                          form.watch("gender") === choice
+                            ? "choice selected"
+                            : "choice"
+                        }
+                      >
+                        <input
+                          type="radio"
+                          {...form.register("gender")}
+                          value={choice}
+                        />
+                        {choice}
+                      </label>
+                    ))}
+                  </div>
+                  {form.formState.errors.gender && (
+                    <p role="alert" className="field-error">
+                      {form.formState.errors.gender.message}
+                    </p>
+                  )}
+                </fieldset>
+                <div className="form-field">
+                  <label htmlFor="apply-pincode">Your pincode</label>
+                  <input
+                    id="apply-pincode"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6-digit pincode"
+                    {...form.register("pincode")}
+                  />
+                  {form.formState.errors.pincode && (
+                    <p role="alert" className="field-error">
+                      {form.formState.errors.pincode.message}
+                    </p>
+                  )}
+                </div>
+                {requireWorkPrefs ? (
+                  <button
+                    type="button"
+                    className="button button-primary button-full"
+                    onClick={next}
+                  >
+                    {uiText("continue")}
+                    <ArrowRight size={17} />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="button button-primary button-full"
+                    disabled={form.formState.isSubmitting}
+                  >
+                    {uiText("submitApplication")}
+                    <ArrowRight size={17} />
+                  </button>
+                )}
               </div>
             ) : (
               <div className="stack">
