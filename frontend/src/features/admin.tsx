@@ -12,6 +12,7 @@ import {
 import {
   LayoutDashboard,
   BriefcaseBusiness,
+  CalendarClock,
   Users,
   UsersRound,
   FileCheck2,
@@ -71,6 +72,7 @@ const adminNav = [
   ["leads", "Leads", Upload],
   ["traffic", "Traffic", BarChart3],
   ["jobs", "Jobs", BriefcaseBusiness],
+  ["scheduler", "Scheduler", CalendarClock],
   ["applications", "Applications", FileCheck2],
   ["all-applications", "All applications", Inbox],
   ["vahan-sheets", "Vahan sheets", FileSpreadsheet],
@@ -866,21 +868,69 @@ function AdminPostJob({ onCreated }: { onCreated: () => void }) {
 }
 
 function AdminModeration() {
+  const PAGE_SIZE = 50;
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [schedule, setSchedule] = useState<{
+    totalScheduled: number;
+    expiringActive: number;
+    nextActivateAt: string | null;
+    lastActivateAt: string | null;
+    days: { day: string; count: number }[];
+  } | null>(null);
 
-  async function load() {
+  function formatIst(iso: string | null | undefined, dateOnly = false) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      ...(dateOnly ? {} : { hour: "2-digit", minute: "2-digit" }),
+    });
+  }
+
+  async function loadSchedule() {
+    try {
+      const data = await api<{
+        totalScheduled: number;
+        expiringActive: number;
+        nextActivateAt: string | null;
+        lastActivateAt: string | null;
+        days: { day: string; count: number }[];
+      }>("/admin/jobs/schedule");
+      setSchedule(data);
+    } catch {
+      /* optional summary */
+    }
+  }
+
+  async function load(nextStatus?: string, nextPage?: number) {
+    const activeStatus = nextStatus !== undefined ? nextStatus : status;
+    const activePage = nextPage !== undefined ? nextPage : page;
     try {
       const params = new URLSearchParams();
+      params.set("page", String(activePage));
+      params.set("limit", String(PAGE_SIZE));
       if (q) params.set("q", q);
-      if (status) params.set("status", status);
-      const data = await api<{ jobs: Job[] }>(
+      if (activeStatus === "__scheduled__") {
+        params.set("scheduled", "1");
+      } else if (activeStatus) {
+        params.set("status", activeStatus);
+      }
+      const data = await api<{ jobs: Job[]; total?: number; page?: number }>(
         `/admin/jobs?${params.toString()}`,
       );
       setJobs(data.jobs);
+      setTotal(data.total ?? data.jobs.length);
+      setPage(data.page ?? activePage);
       setError("");
     } catch (err) {
       setError(
@@ -891,6 +941,7 @@ function AdminModeration() {
 
   useEffect(() => {
     load();
+    loadSchedule();
   }, []);
 
   async function moderate(id: string, value: string) {
@@ -900,7 +951,7 @@ function AdminModeration() {
         body: JSON.stringify({ status: value }),
       });
       setMessage(`Updated job status to ${value}.`);
-      await load();
+      await Promise.all([load(), loadSchedule()]);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not update job.",
@@ -910,7 +961,7 @@ function AdminModeration() {
 
   return (
     <div className="stack">
-      <AdminPostJob onCreated={load} />
+      <AdminPostJob onCreated={() => { void load(); void loadSchedule(); }} />
     <section className="panel stack">
       <div className="row spread wrap">
         <h2>Job moderation</h2>
@@ -922,13 +973,14 @@ function AdminModeration() {
           />
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
+            <option value="__scheduled__">Scheduled (go-live soonest)</option>
             {jobStatuses.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
             ))}
           </select>
-          <button className="button button-outline" type="button" onClick={load}>
+          <button className="button button-outline" type="button" onClick={() => load(undefined, 1)}>
             Filter
           </button>
         </div>
@@ -947,6 +999,7 @@ function AdminModeration() {
               <th>Company</th>
               <th>Location</th>
               <th>Reach</th>
+              <th>Schedule (IST)</th>
               <th>Status</th>
               <th>Moderate</th>
             </tr>
@@ -968,6 +1021,17 @@ function AdminModeration() {
                     <Badge tone={j.showEverywhere ? "green" : "blue"}>
                       {j.showEverywhere ? "Everywhere" : "Local"}
                     </Badge>
+                  </td>
+                  <td data-label="Schedule">
+                    {j.scheduledActivateAt ? (
+                      <div>Go-live: {formatIst(j.scheduledActivateAt)}</div>
+                    ) : null}
+                    {j.scheduledExpireAt ? (
+                      <div className="muted">
+                        Expires: {formatIst(j.scheduledExpireAt, true)}
+                      </div>
+                    ) : null}
+                    {!j.scheduledActivateAt && !j.scheduledExpireAt ? "—" : null}
                   </td>
                   <td data-label="Status">
                     <Badge
@@ -1007,7 +1071,376 @@ function AdminModeration() {
           description="Post a job above or clear filters."
         />
       )}
+      {total > PAGE_SIZE && (
+        <div className="row spread wrap">
+          <span className="muted">
+            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total} (Page {page} of {Math.ceil(total / PAGE_SIZE)})
+          </span>
+          <div className="row" style={{ gap: "0.5rem" }}>
+            <button
+              className="button button-outline"
+              type="button"
+              disabled={page <= 1}
+              onClick={() => void load(undefined, Math.max(1, page - 1))}
+            >
+              Previous
+            </button>
+            <button
+              className="button button-outline"
+              type="button"
+              disabled={page >= Math.ceil(total / PAGE_SIZE)}
+              onClick={() => void load(undefined, page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </section>
+    </div>
+  );
+}
+
+function AdminScheduler() {
+  const PAGE_SIZE = 50;
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [schedule, setSchedule] = useState<{
+    totalScheduled: number;
+    expiringActive: number;
+    nextActivateAt: string | null;
+    lastActivateAt: string | null;
+    days: { day: string; count: number }[];
+    indexing?: { day: string; used: number; limit: number; deferred: number };
+    rebuild?: {
+      enabled: boolean;
+      waiting: number;
+      lastTriggeredAt: string | null;
+      lastError: string;
+    };
+  } | null>(null);
+
+  function formatIst(iso: string | null | undefined, dateOnly = false) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      ...(dateOnly ? {} : { hour: "2-digit", minute: "2-digit" }),
+    });
+  }
+
+  async function loadSchedule() {
+    try {
+      const data = await api<{
+        totalScheduled: number;
+        expiringActive: number;
+        nextActivateAt: string | null;
+        lastActivateAt: string | null;
+        days: { day: string; count: number }[];
+        indexing?: { day: string; used: number; limit: number; deferred: number };
+        rebuild?: {
+          enabled: boolean;
+          waiting: number;
+          lastTriggeredAt: string | null;
+          lastError: string;
+        };
+      }>("/admin/jobs/schedule");
+      setSchedule(data);
+    } catch {
+      /* optional summary */
+    }
+  }
+
+  async function load(nextPage?: number) {
+    const activePage = nextPage !== undefined ? nextPage : page;
+    try {
+      const params = new URLSearchParams();
+      params.set("scheduled", "1");
+      params.set("page", String(activePage));
+      params.set("limit", String(PAGE_SIZE));
+      if (q) params.set("q", q);
+      const data = await api<{ jobs: Job[]; total?: number; page?: number }>(
+        `/admin/jobs?${params.toString()}`,
+      );
+      setJobs(data.jobs);
+      setTotal(data.total ?? data.jobs.length);
+      setPage(data.page ?? activePage);
+      setError("");
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not load scheduled jobs.",
+      );
+    }
+  }
+
+  useEffect(() => {
+    void load(1);
+    void loadSchedule();
+  }, []);
+
+  async function moderate(id: string, value: string) {
+    try {
+      await api(`/admin/jobs/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: value }),
+      });
+      setMessage(`Updated job status to ${value}.`);
+      await Promise.all([load(), loadSchedule()]);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not update job.",
+      );
+    }
+  }
+
+  return (
+    <div className="stack">
+      <section className="panel stack">
+        <div className="row spread wrap">
+          <div>
+            <h2>Job scheduler</h2>
+            <p className="muted">
+              Publishes pending jobs at their scheduled time (9 AM – 8 PM IST) and expires jobs after 90 days.
+            </p>
+          </div>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              void load(1);
+              void loadSchedule();
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+        {schedule && (
+          <>
+            <div className="row wrap" style={{ gap: "1.25rem" }}>
+              <div>
+                <div className="muted">Scheduled pending</div>
+                <strong>{schedule.totalScheduled}</strong>
+              </div>
+              <div>
+                <div className="muted">Next go-live (IST)</div>
+                <strong>{formatIst(schedule.nextActivateAt)}</strong>
+              </div>
+              <div>
+                <div className="muted">Last go-live (IST)</div>
+                <strong>{formatIst(schedule.lastActivateAt)}</strong>
+              </div>
+              <div>
+                <div className="muted">Active with 90-day expiry</div>
+                <strong>{schedule.expiringActive}</strong>
+              </div>
+              {schedule.indexing && (
+                <div>
+                  <div className="muted">Google quota today</div>
+                  <strong>
+                    {schedule.indexing.used} / {schedule.indexing.limit}
+                  </strong>
+                  {schedule.indexing.deferred > 0 && (
+                    <div className="muted">
+                      {schedule.indexing.deferred} deferred, retrying after reset
+                    </div>
+                  )}
+                </div>
+              )}
+              {schedule.rebuild && (
+                <div>
+                  <div className="muted">Site rebuild</div>
+                  {schedule.rebuild.enabled ? (
+                    <>
+                      <strong>{formatIst(schedule.rebuild.lastTriggeredAt)}</strong>
+                      <div className="muted">
+                        {schedule.rebuild.waiting} live jobs waiting for rebuild
+                      </div>
+                      {schedule.rebuild.lastError && (
+                        <div className="field-error">{schedule.rebuild.lastError}</div>
+                      )}
+                    </>
+                  ) : (
+                    <strong>Off (VERCEL_DEPLOY_HOOK_URL not set)</strong>
+                  )}
+                </div>
+              )}
+            </div>
+            {schedule.days.length > 0 && (
+              <div className="row wrap" style={{ gap: "0.5rem" }}>
+                {schedule.days.map((d) => (
+                  <Badge key={d.day} tone="blue">
+                    {d.day}: {d.count}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="panel stack">
+        <div className="row spread wrap">
+          <h2>Scheduled jobs</h2>
+          <div className="row wrap">
+            <input
+              placeholder="Search title, company, pincode"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <button
+              className="button button-outline"
+              type="button"
+              onClick={() => void load(1)}
+            >
+              Filter
+            </button>
+          </div>
+        </div>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        {message && <p className="notice">{message}</p>}
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Job</th>
+                <th>Company</th>
+                <th>Location</th>
+                <th>Schedule (IST)</th>
+                <th>Google Indexing</th>
+                <th>Status</th>
+                <th>Moderate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.map((j) => {
+                const st = j.status || "Pending approval";
+                const idx = j.lastIndexStatus;
+                return (
+                  <tr key={j.id}>
+                    <td data-label="Job">
+                      <Link href={jobHref(j)}>{j.title}</Link>
+                      <div className="muted">{j.category}</div>
+                    </td>
+                    <td data-label="Company">{j.company}</td>
+                    <td data-label="Location">
+                      {j.locality}, {j.pincode}
+                    </td>
+                    <td data-label="Schedule">
+                      {j.scheduledActivateAt ? (
+                        <div>Go-live: {formatIst(j.scheduledActivateAt)}</div>
+                      ) : null}
+                      {j.scheduledExpireAt ? (
+                        <div className="muted">
+                          Expires: {formatIst(j.scheduledExpireAt, true)}
+                        </div>
+                      ) : null}
+                      {!j.scheduledActivateAt && !j.scheduledExpireAt ? "—" : null}
+                    </td>
+                    <td data-label="Google Indexing">
+                      <Badge
+                        tone={
+                          idx === "ok"
+                            ? "green"
+                            : idx === "failed" || idx === "deferred"
+                              ? "amber"
+                              : "blue"
+                        }
+                      >
+                        {idx === "ok"
+                          ? "Indexed"
+                          : idx === "failed"
+                            ? "Failed"
+                            : idx === "deferred"
+                              ? "Deferred"
+                              : idx === "waiting-build"
+                                ? "Waiting for rebuild"
+                                : idx === "skipped"
+                                ? "Skipped"
+                                : "Pending"}
+                      </Badge>
+                      {j.lastIndexedAt ? (
+                        <div className="muted">{formatIst(j.lastIndexedAt)}</div>
+                      ) : null}
+                      {j.lastIndexError ? (
+                        <div className="muted">{j.lastIndexError}</div>
+                      ) : null}
+                    </td>
+                    <td data-label="Status">
+                      <Badge
+                        tone={
+                          st === "Active"
+                            ? "green"
+                            : st === "Pending approval"
+                              ? "amber"
+                              : "blue"
+                        }
+                      >
+                        {st}
+                      </Badge>
+                    </td>
+                    <td data-label="Moderate">
+                      <select
+                        aria-label={`Moderate ${j.title}`}
+                        value={st}
+                        onChange={(e) => moderate(j.id, e.target.value)}
+                      >
+                        {jobStatuses.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!jobs.length && !error && (
+          <EmptyState
+            title="No scheduled jobs"
+            description="Scheduled pending jobs will appear here sorted by soonest go-live."
+          />
+        )}
+        {total > PAGE_SIZE && (
+          <div className="row spread wrap">
+            <span className="muted">
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total} (Page {page} of {Math.ceil(total / PAGE_SIZE)})
+            </span>
+            <div className="row" style={{ gap: "0.5rem" }}>
+              <button
+                className="button button-outline"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => void load(Math.max(1, page - 1))}
+              >
+                Previous
+              </button>
+              <button
+                className="button button-outline"
+                type="button"
+                disabled={page >= Math.ceil(total / PAGE_SIZE)}
+                onClick={() => void load(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -6052,6 +6485,8 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
         <AdminTraffic />
       ) : visibleView === "jobs" ? (
         <AdminModeration />
+      ) : visibleView === "scheduler" ? (
+        <AdminScheduler />
       ) : visibleView === "applications" || visibleView === "candidates" ? (
         <AdminApplications mode={visibleView} />
       ) : visibleView === "all-applications" ? (

@@ -94,6 +94,30 @@ export const env = {
     1,
     Math.min(100, Number(process.env.GOOGLE_INDEXING_BATCH_SIZE || 50) || 50),
   ),
+  /**
+   * Vercel deploy hook URL(s), comma-separated. When set, newly published jobs
+   * wait for a frontend rebuild (so their page is prerendered and indexable)
+   * before Google is notified.
+   */
+  vercelDeployHookUrls: (process.env.VERCEL_DEPLOY_HOOK_URL || "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean),
+  /** Minimum minutes between triggered frontend rebuilds. */
+  siteRebuildIntervalMinutes: Math.max(
+    15,
+    Number(process.env.SITE_REBUILD_INTERVAL_MINUTES || 180) || 180,
+  ),
+  /** Minutes to wait after triggering a rebuild before notifying Google. */
+  siteRebuildSettleMinutes: Math.max(
+    5,
+    Number(process.env.SITE_REBUILD_SETTLE_MINUTES || 40) || 40,
+  ),
+  /** Shared cap on Indexing API publishes per Google quota day (default quota is 200). */
+  googleIndexingDailyLimit: Math.max(
+    1,
+    Number(process.env.GOOGLE_INDEXING_DAILY_LIMIT || 190) || 190,
+  ),
   /** API key for client access to non-bike output candidates. */
   outputClientApiKey: (process.env.OUTPUT_CLIENT_API_KEY || "").trim(),
   /** Max client API requests per key per rolling minute (default 60). */
