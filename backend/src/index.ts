@@ -60,6 +60,10 @@ async function main() {
     "./services/jobPublishScheduler.js"
   );
   startJobPublishScheduler();
+  const { startJobExpiryScheduler } = await import(
+    "./services/jobExpiryScheduler.js"
+  );
+  startJobExpiryScheduler();
 
   const app = express();
   app.use(
@@ -69,7 +73,7 @@ async function main() {
   );
   app.use(
     cors({
-      origin: env.corsOrigin,
+      origin: env.corsOrigins,
       credentials: true,
     }),
   );
@@ -92,8 +96,16 @@ async function main() {
   app.use("/api/blogs", blogsRouter);
   app.use("/api/analytics", analyticsRouter);
   app.use("/api/admin", adminRouter);
+  const { recruitQueueRouter } = await import("./routes/recruitQueue.js");
+  const { recruitPresenceRouter } = await import("./routes/recruitPresence.js");
+  app.use("/api/hotline-queue", recruitQueueRouter);
+  app.use("/api/active-users", recruitPresenceRouter);
   const { clientRouter } = await import("./routes/client.js");
   app.use("/api/client", clientRouter);
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found." });
+  });
 
   app.use(
     (

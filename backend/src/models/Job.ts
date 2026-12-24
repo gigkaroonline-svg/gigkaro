@@ -54,13 +54,17 @@ const jobSchema = new Schema(
     },
     /** When set, publish scheduler flips Pending → Active at/after this time (IST window). */
     scheduledActivateAt: { type: Date, default: null, index: true },
+    /** When set, expiry scheduler flips Active → Expired at/after this time. */
+    scheduledExpireAt: { type: Date, default: null, index: true },
+    /** When the publish scheduler made this job Active. */
+    publishedAt: { type: Date, default: null },
     /** When true, job appears for any location/pincode search. */
     showEverywhere: { type: Boolean, default: false, index: true },
     /** Last Google Indexing API notify for the canonical job URL. */
     lastIndexedAt: { type: Date, default: null, index: true },
     lastIndexStatus: {
       type: String,
-      enum: ["ok", "failed", "skipped"],
+      enum: ["ok", "failed", "skipped", "deferred", "waiting-build"],
       default: undefined,
     },
     lastIndexError: { type: String, default: "" },

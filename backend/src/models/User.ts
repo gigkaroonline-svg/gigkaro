@@ -38,7 +38,7 @@ const userSchema = new Schema(
   {
     role: {
       type: String,
-      enum: ["candidate", "employer", "admin", "hiring_manager", "recruiter"],
+      enum: ["candidate", "employer", "admin", "hiring_manager", "partner", "recruiter"],
       default: "candidate",
     },
     mobile: { type: String, sparse: true, unique: true },

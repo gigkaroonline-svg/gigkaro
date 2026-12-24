@@ -12,7 +12,9 @@ import {
 import {
   LayoutDashboard,
   BriefcaseBusiness,
+  CalendarClock,
   Users,
+  UsersRound,
   FileCheck2,
   Building2,
   MapPin,
@@ -20,6 +22,7 @@ import {
   Newspaper,
   FileSpreadsheet,
   Inbox,
+  Table2,
   ListChecks,
   ShieldCheck,
   LogOut,
@@ -30,6 +33,11 @@ import {
   Activity,
   BarChart3,
   KeyRound,
+  Pencil,
+  RefreshCw,
+  Trash2,
+  Upload,
+  Calendar,
   Search,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -40,6 +48,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import Select from "react-select";
 import { SearchableSelect } from "@/components/searchable-select";
 import { useAuth } from "@/hooks/use-auth";
 import { useDemoStore } from "@/hooks/use-demo-store";
@@ -53,16 +62,21 @@ import {
   SectionHeading,
 } from "@/components/primitives";
 import { jobHref } from "@/lib/services/demo-jobs";
-import { isStaffRole, roleLabel } from "@/lib/roles";
+import { isManagerRole, isStaffRole, roleLabel } from "@/lib/roles";
 import { AdminBlogs } from "@/features/admin-blogs";
+import { AdminLeads } from "@/features/admin-leads";
 
 const adminNav = [
   ["overview", "Dashboard", LayoutDashboard],
+  ["my-team", "My team", UsersRound],
+  ["leads", "Leads", Upload],
   ["traffic", "Traffic", BarChart3],
   ["jobs", "Jobs", BriefcaseBusiness],
+  ["scheduler", "Scheduler", CalendarClock],
   ["applications", "Applications", FileCheck2],
   ["all-applications", "All applications", Inbox],
-  ["sheets", "Sheets", FileSpreadsheet],
+  ["vahan-sheets", "Vahan sheets", FileSpreadsheet],
+  ["sheets", "Sheets", Table2],
   ["client-api", "Client API", KeyRound],
   ["check-companies", "Check companies", ListChecks],
   ["candidates", "Candidates", Users],
@@ -222,9 +236,20 @@ type StaffAccount = {
 
 const recruiterStatusOptions = ["Applied", "Contacted", "Interview"] as const;
 
+const staffRoleOptions = [
+  { value: "recruiter", label: "Recruiter" },
+  { value: "hiring_manager", label: "Hiring manager" },
+  { value: "partner", label: "Partner" },
+] as const;
+
 function navForRole(role?: string | null) {
-  if (role === "hiring_manager" || role === "recruiter") {
+  if (role === "recruiter") {
     return adminNav.filter(([key]) => key === "all-applications");
+  }
+  if (isManagerRole(role)) {
+    return adminNav.filter(
+      ([key]) => key === "my-team" || key === "leads" || key === "all-applications",
+    );
   }
   return adminNav;
 }
@@ -240,7 +265,9 @@ function AdminShell({
   const nav = navForRole(user?.role);
   return (
     <div className="dashboard-background">
-      <div className="container dashboard-layout">
+      <div
+        className="container dashboard-layout dashboard-layout-wide"
+      >
         <aside className="dashboard-sidebar">
           <div className="workspace-brand">
             <span className="company-avatar slate">
@@ -271,11 +298,9 @@ function AdminShell({
           <div className="dashboard-main-footer">
             <span className="badge badge-blue">{roleLabel(user?.role)}</span>
             <p>
-              {user?.role === "recruiter"
-                ? "Sheet rows with your manager’s email show under All applications."
-                : user?.role === "hiring_manager"
-                  ? "Sheet rows with your email show under All applications."
-                  : "Hiring pipeline stored in MongoDB."}
+              {user?.role === "recruiter" || isManagerRole(user?.role)
+                ? "Leads whose manager email matches your account show under All applications."
+                : "Hiring pipeline stored in MongoDB."}
             </p>
             <button
               type="button"
@@ -294,7 +319,7 @@ function AdminShell({
 function AdminPageShimmer() {
   return (
     <div className="dashboard-background" aria-busy="true" aria-live="polite">
-      <div className="container dashboard-layout admin-shimmer-layout">
+      <div className="container dashboard-layout dashboard-layout-wide admin-shimmer-layout">
         <aside className="dashboard-sidebar admin-shimmer-sidebar">
           <div className="workspace-brand">
             <span className="shimmer shimmer-avatar" />
@@ -843,21 +868,69 @@ function AdminPostJob({ onCreated }: { onCreated: () => void }) {
 }
 
 function AdminModeration() {
+  const PAGE_SIZE = 50;
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [schedule, setSchedule] = useState<{
+    totalScheduled: number;
+    expiringActive: number;
+    nextActivateAt: string | null;
+    lastActivateAt: string | null;
+    days: { day: string; count: number }[];
+  } | null>(null);
 
-  async function load() {
+  function formatIst(iso: string | null | undefined, dateOnly = false) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      ...(dateOnly ? {} : { hour: "2-digit", minute: "2-digit" }),
+    });
+  }
+
+  async function loadSchedule() {
+    try {
+      const data = await api<{
+        totalScheduled: number;
+        expiringActive: number;
+        nextActivateAt: string | null;
+        lastActivateAt: string | null;
+        days: { day: string; count: number }[];
+      }>("/admin/jobs/schedule");
+      setSchedule(data);
+    } catch {
+      /* optional summary */
+    }
+  }
+
+  async function load(nextStatus?: string, nextPage?: number) {
+    const activeStatus = nextStatus !== undefined ? nextStatus : status;
+    const activePage = nextPage !== undefined ? nextPage : page;
     try {
       const params = new URLSearchParams();
+      params.set("page", String(activePage));
+      params.set("limit", String(PAGE_SIZE));
       if (q) params.set("q", q);
-      if (status) params.set("status", status);
-      const data = await api<{ jobs: Job[] }>(
+      if (activeStatus === "__scheduled__") {
+        params.set("scheduled", "1");
+      } else if (activeStatus) {
+        params.set("status", activeStatus);
+      }
+      const data = await api<{ jobs: Job[]; total?: number; page?: number }>(
         `/admin/jobs?${params.toString()}`,
       );
       setJobs(data.jobs);
+      setTotal(data.total ?? data.jobs.length);
+      setPage(data.page ?? activePage);
       setError("");
     } catch (err) {
       setError(
@@ -868,6 +941,7 @@ function AdminModeration() {
 
   useEffect(() => {
     load();
+    loadSchedule();
   }, []);
 
   async function moderate(id: string, value: string) {
@@ -877,7 +951,7 @@ function AdminModeration() {
         body: JSON.stringify({ status: value }),
       });
       setMessage(`Updated job status to ${value}.`);
-      await load();
+      await Promise.all([load(), loadSchedule()]);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Could not update job.",
@@ -887,7 +961,7 @@ function AdminModeration() {
 
   return (
     <div className="stack">
-      <AdminPostJob onCreated={load} />
+      <AdminPostJob onCreated={() => { void load(); void loadSchedule(); }} />
     <section className="panel stack">
       <div className="row spread wrap">
         <h2>Job moderation</h2>
@@ -899,13 +973,14 @@ function AdminModeration() {
           />
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
+            <option value="__scheduled__">Scheduled (go-live soonest)</option>
             {jobStatuses.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
             ))}
           </select>
-          <button className="button button-outline" type="button" onClick={load}>
+          <button className="button button-outline" type="button" onClick={() => load(undefined, 1)}>
             Filter
           </button>
         </div>
@@ -924,6 +999,7 @@ function AdminModeration() {
               <th>Company</th>
               <th>Location</th>
               <th>Reach</th>
+              <th>Schedule (IST)</th>
               <th>Status</th>
               <th>Moderate</th>
             </tr>
@@ -945,6 +1021,17 @@ function AdminModeration() {
                     <Badge tone={j.showEverywhere ? "green" : "blue"}>
                       {j.showEverywhere ? "Everywhere" : "Local"}
                     </Badge>
+                  </td>
+                  <td data-label="Schedule">
+                    {j.scheduledActivateAt ? (
+                      <div>Go-live: {formatIst(j.scheduledActivateAt)}</div>
+                    ) : null}
+                    {j.scheduledExpireAt ? (
+                      <div className="muted">
+                        Expires: {formatIst(j.scheduledExpireAt, true)}
+                      </div>
+                    ) : null}
+                    {!j.scheduledActivateAt && !j.scheduledExpireAt ? "—" : null}
                   </td>
                   <td data-label="Status">
                     <Badge
@@ -984,7 +1071,376 @@ function AdminModeration() {
           description="Post a job above or clear filters."
         />
       )}
+      {total > PAGE_SIZE && (
+        <div className="row spread wrap">
+          <span className="muted">
+            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total} (Page {page} of {Math.ceil(total / PAGE_SIZE)})
+          </span>
+          <div className="row" style={{ gap: "0.5rem" }}>
+            <button
+              className="button button-outline"
+              type="button"
+              disabled={page <= 1}
+              onClick={() => void load(undefined, Math.max(1, page - 1))}
+            >
+              Previous
+            </button>
+            <button
+              className="button button-outline"
+              type="button"
+              disabled={page >= Math.ceil(total / PAGE_SIZE)}
+              onClick={() => void load(undefined, page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </section>
+    </div>
+  );
+}
+
+function AdminScheduler() {
+  const PAGE_SIZE = 50;
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [schedule, setSchedule] = useState<{
+    totalScheduled: number;
+    expiringActive: number;
+    nextActivateAt: string | null;
+    lastActivateAt: string | null;
+    days: { day: string; count: number }[];
+    indexing?: { day: string; used: number; limit: number; deferred: number };
+    rebuild?: {
+      enabled: boolean;
+      waiting: number;
+      lastTriggeredAt: string | null;
+      lastError: string;
+    };
+  } | null>(null);
+
+  function formatIst(iso: string | null | undefined, dateOnly = false) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      ...(dateOnly ? {} : { hour: "2-digit", minute: "2-digit" }),
+    });
+  }
+
+  async function loadSchedule() {
+    try {
+      const data = await api<{
+        totalScheduled: number;
+        expiringActive: number;
+        nextActivateAt: string | null;
+        lastActivateAt: string | null;
+        days: { day: string; count: number }[];
+        indexing?: { day: string; used: number; limit: number; deferred: number };
+        rebuild?: {
+          enabled: boolean;
+          waiting: number;
+          lastTriggeredAt: string | null;
+          lastError: string;
+        };
+      }>("/admin/jobs/schedule");
+      setSchedule(data);
+    } catch {
+      /* optional summary */
+    }
+  }
+
+  async function load(nextPage?: number) {
+    const activePage = nextPage !== undefined ? nextPage : page;
+    try {
+      const params = new URLSearchParams();
+      params.set("scheduled", "1");
+      params.set("page", String(activePage));
+      params.set("limit", String(PAGE_SIZE));
+      if (q) params.set("q", q);
+      const data = await api<{ jobs: Job[]; total?: number; page?: number }>(
+        `/admin/jobs?${params.toString()}`,
+      );
+      setJobs(data.jobs);
+      setTotal(data.total ?? data.jobs.length);
+      setPage(data.page ?? activePage);
+      setError("");
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not load scheduled jobs.",
+      );
+    }
+  }
+
+  useEffect(() => {
+    void load(1);
+    void loadSchedule();
+  }, []);
+
+  async function moderate(id: string, value: string) {
+    try {
+      await api(`/admin/jobs/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: value }),
+      });
+      setMessage(`Updated job status to ${value}.`);
+      await Promise.all([load(), loadSchedule()]);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Could not update job.",
+      );
+    }
+  }
+
+  return (
+    <div className="stack">
+      <section className="panel stack">
+        <div className="row spread wrap">
+          <div>
+            <h2>Job scheduler</h2>
+            <p className="muted">
+              Publishes pending jobs at their scheduled time (9 AM – 8 PM IST) and expires jobs after 90 days.
+            </p>
+          </div>
+          <button
+            className="button button-outline"
+            type="button"
+            onClick={() => {
+              void load(1);
+              void loadSchedule();
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+        {schedule && (
+          <>
+            <div className="row wrap" style={{ gap: "1.25rem" }}>
+              <div>
+                <div className="muted">Scheduled pending</div>
+                <strong>{schedule.totalScheduled}</strong>
+              </div>
+              <div>
+                <div className="muted">Next go-live (IST)</div>
+                <strong>{formatIst(schedule.nextActivateAt)}</strong>
+              </div>
+              <div>
+                <div className="muted">Last go-live (IST)</div>
+                <strong>{formatIst(schedule.lastActivateAt)}</strong>
+              </div>
+              <div>
+                <div className="muted">Active with 90-day expiry</div>
+                <strong>{schedule.expiringActive}</strong>
+              </div>
+              {schedule.indexing && (
+                <div>
+                  <div className="muted">Google quota today</div>
+                  <strong>
+                    {schedule.indexing.used} / {schedule.indexing.limit}
+                  </strong>
+                  {schedule.indexing.deferred > 0 && (
+                    <div className="muted">
+                      {schedule.indexing.deferred} deferred, retrying after reset
+                    </div>
+                  )}
+                </div>
+              )}
+              {schedule.rebuild && (
+                <div>
+                  <div className="muted">Site rebuild</div>
+                  {schedule.rebuild.enabled ? (
+                    <>
+                      <strong>{formatIst(schedule.rebuild.lastTriggeredAt)}</strong>
+                      <div className="muted">
+                        {schedule.rebuild.waiting} live jobs waiting for rebuild
+                      </div>
+                      {schedule.rebuild.lastError && (
+                        <div className="field-error">{schedule.rebuild.lastError}</div>
+                      )}
+                    </>
+                  ) : (
+                    <strong>Off (VERCEL_DEPLOY_HOOK_URL not set)</strong>
+                  )}
+                </div>
+              )}
+            </div>
+            {schedule.days.length > 0 && (
+              <div className="row wrap" style={{ gap: "0.5rem" }}>
+                {schedule.days.map((d) => (
+                  <Badge key={d.day} tone="blue">
+                    {d.day}: {d.count}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <section className="panel stack">
+        <div className="row spread wrap">
+          <h2>Scheduled jobs</h2>
+          <div className="row wrap">
+            <input
+              placeholder="Search title, company, pincode"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+            <button
+              className="button button-outline"
+              type="button"
+              onClick={() => void load(1)}
+            >
+              Filter
+            </button>
+          </div>
+        </div>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        {message && <p className="notice">{message}</p>}
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Job</th>
+                <th>Company</th>
+                <th>Location</th>
+                <th>Schedule (IST)</th>
+                <th>Google Indexing</th>
+                <th>Status</th>
+                <th>Moderate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.map((j) => {
+                const st = j.status || "Pending approval";
+                const idx = j.lastIndexStatus;
+                return (
+                  <tr key={j.id}>
+                    <td data-label="Job">
+                      <Link href={jobHref(j)}>{j.title}</Link>
+                      <div className="muted">{j.category}</div>
+                    </td>
+                    <td data-label="Company">{j.company}</td>
+                    <td data-label="Location">
+                      {j.locality}, {j.pincode}
+                    </td>
+                    <td data-label="Schedule">
+                      {j.scheduledActivateAt ? (
+                        <div>Go-live: {formatIst(j.scheduledActivateAt)}</div>
+                      ) : null}
+                      {j.scheduledExpireAt ? (
+                        <div className="muted">
+                          Expires: {formatIst(j.scheduledExpireAt, true)}
+                        </div>
+                      ) : null}
+                      {!j.scheduledActivateAt && !j.scheduledExpireAt ? "—" : null}
+                    </td>
+                    <td data-label="Google Indexing">
+                      <Badge
+                        tone={
+                          idx === "ok"
+                            ? "green"
+                            : idx === "failed" || idx === "deferred"
+                              ? "amber"
+                              : "blue"
+                        }
+                      >
+                        {idx === "ok"
+                          ? "Indexed"
+                          : idx === "failed"
+                            ? "Failed"
+                            : idx === "deferred"
+                              ? "Deferred"
+                              : idx === "waiting-build"
+                                ? "Waiting for rebuild"
+                                : idx === "skipped"
+                                ? "Skipped"
+                                : "Pending"}
+                      </Badge>
+                      {j.lastIndexedAt ? (
+                        <div className="muted">{formatIst(j.lastIndexedAt)}</div>
+                      ) : null}
+                      {j.lastIndexError ? (
+                        <div className="muted">{j.lastIndexError}</div>
+                      ) : null}
+                    </td>
+                    <td data-label="Status">
+                      <Badge
+                        tone={
+                          st === "Active"
+                            ? "green"
+                            : st === "Pending approval"
+                              ? "amber"
+                              : "blue"
+                        }
+                      >
+                        {st}
+                      </Badge>
+                    </td>
+                    <td data-label="Moderate">
+                      <select
+                        aria-label={`Moderate ${j.title}`}
+                        value={st}
+                        onChange={(e) => moderate(j.id, e.target.value)}
+                      >
+                        {jobStatuses.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {!jobs.length && !error && (
+          <EmptyState
+            title="No scheduled jobs"
+            description="Scheduled pending jobs will appear here sorted by soonest go-live."
+          />
+        )}
+        {total > PAGE_SIZE && (
+          <div className="row spread wrap">
+            <span className="muted">
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total} (Page {page} of {Math.ceil(total / PAGE_SIZE)})
+            </span>
+            <div className="row" style={{ gap: "0.5rem" }}>
+              <button
+                className="button button-outline"
+                type="button"
+                disabled={page <= 1}
+                onClick={() => void load(Math.max(1, page - 1))}
+              >
+                Previous
+              </button>
+              <button
+                className="button button-outline"
+                type="button"
+                disabled={page >= Math.ceil(total / PAGE_SIZE)}
+                onClick={() => void load(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -1707,7 +2163,7 @@ function AllApplications() {
               <option value="sheet">Sheets</option>
             </select>
           ) : (
-            <span className="muted">Sheet rows for your manager email</span>
+            <span className="muted">Leads where the manager email matches your account</span>
           )}
         </div>
       </div>
@@ -1939,8 +2395,8 @@ function AllApplications() {
           title="No applications yet"
           description={
             isAdmin
-              ? "GigKaro applications and rows from connected sheets show up here."
-              : "Sheet rows appear here when the Manager email cell matches your account email (or your manager’s email)."
+              ? "GigKaro partner leads and rows from connected sheets show up here."
+              : "Leads appear here when the manager email matches your account email."
           }
         />
       )}
@@ -1993,7 +2449,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
   const [detail, setDetail] = useState<AdminApplication | null>(null);
   const [vahanOptions, setVahanOptions] = useState<string[]>([]);
   const [vahanCities, setVahanCities] = useState<string[]>([]);
-  const canAssign = user?.role === "admin" || user?.role === "hiring_manager";
+  const canAssign = user?.role === "admin" || isManagerRole(user?.role);
   const canReassignPartner = user?.role === "admin";
   const pageSize = 20;
 
@@ -2273,7 +2729,7 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
                           </select>
                           {!assigneeOptions.length && (
                             <div className="muted">
-                              {user?.role === "hiring_manager"
+                              {isManagerRole(user?.role)
                                 ? "No recruiter on your team covers this company yet."
                                 : "No recruiter covers this company yet."}
                             </div>
@@ -2321,8 +2777,8 @@ function AdminApplications({ mode }: { mode: "applications" | "candidates" }) {
           title="No applications yet"
           description={
             user?.role === "recruiter"
-              ? "You see unassigned applications for your hiring manager's companies, applications assigned to you, and sheet rows with your name."
-              : user?.role === "hiring_manager"
+              ? "You see unassigned applications for your manager's companies, applications assigned to you, and sheet rows with your name."
+              : isManagerRole(user?.role)
                 ? "You see applications for your companies, every application your recruiters can work, and sheet rows named to your recruiters."
                 : "When candidates apply, their pipeline appears here."
           }
@@ -2807,6 +3263,345 @@ function parseMatchValues(text: string) {
   return [...new Set(text.split(/[\n,]+/).map((value) => value.trim()).filter(Boolean))];
 }
 
+type LeadSheet = {
+  id: string;
+  name: string;
+  spreadsheetId: string;
+  tab: string;
+  columns: {
+    name: string;
+    phone: string;
+    city: string;
+    source: string;
+    manager: string;
+  };
+  lastError: string;
+  lastSyncedAt: string | null;
+  rowsSeen: number;
+  rowsImported: number;
+};
+
+const defaultLeadSheetColumns = {
+  name: "Name",
+  phone: "Number",
+  city: "location",
+  source: "Source",
+  manager: "Manager email",
+};
+
+const leadSheetFields = [
+  ["name", "Candidate name"],
+  ["phone", "Mobile"],
+  ["city", "City"],
+  ["source", "Source"],
+  ["manager", "Manager email"],
+] as const;
+
+function LeadSheets() {
+  const [sheets, setSheets] = useState<LeadSheet[]>([]);
+  const [configured, setConfigured] = useState(true);
+  const [name, setName] = useState("");
+  const [spreadsheetId, setSpreadsheetId] = useState("");
+  const [tab, setTab] = useState("Sheet1");
+  const [columns, setColumns] = useState(defaultLeadSheetColumns);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [pendingRemove, setPendingRemove] = useState<LeadSheet | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [syncingId, setSyncingId] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function load() {
+    try {
+      const data = await api<{
+        sheetsConfigured: boolean;
+        sheets: LeadSheet[];
+      }>("/admin/lead-sheets");
+      setSheets(data.sheets);
+      setConfigured(data.sheetsConfigured);
+      setError("");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not load sheets.");
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  function resetSheetForm() {
+    setName("");
+    setSpreadsheetId("");
+    setTab("Sheet1");
+    setColumns(defaultLeadSheetColumns);
+    setEditingId(null);
+  }
+
+  function openAddSheet() {
+    resetSheetForm();
+    setError("");
+    setAddOpen(true);
+  }
+
+  function openEditSheet(sheet: LeadSheet) {
+    setEditingId(sheet.id);
+    setName(sheet.name);
+    setSpreadsheetId(sheet.spreadsheetId);
+    setTab(sheet.tab);
+    setColumns({ ...defaultLeadSheetColumns, ...sheet.columns });
+    setError("");
+    setAddOpen(true);
+  }
+
+  async function saveSheet(event: React.FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await api(editingId ? `/admin/lead-sheets/${editingId}` : "/admin/lead-sheets", {
+        method: editingId ? "PATCH" : "POST",
+        body: JSON.stringify({ name, spreadsheetId, tab, columns }),
+      });
+      resetSheetForm();
+      setAddOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not save that sheet.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function syncSheet(id: string) {
+    setError("");
+    setSyncingId(id);
+    try {
+      await api(`/admin/lead-sheets/${id}/sync`, { method: "POST" });
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not sync that sheet.");
+      await load();
+    } finally {
+      setSyncingId("");
+    }
+  }
+
+  async function removeSheet() {
+    if (!pendingRemove) return;
+    setRemoving(true);
+    setError("");
+    try {
+      await api(`/admin/lead-sheets/${pendingRemove.id}`, { method: "DELETE" });
+      setPendingRemove(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not remove that sheet.");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <section className="panel stack">
+      <div className="row spread">
+        <h2>Sheets</h2>
+        <button type="button" className="button button-primary" onClick={openAddSheet}>
+          Add sheet
+        </button>
+      </div>
+      <p className="muted">
+        Each sheet row is stored once. 10 rows become 10 records.
+      </p>
+      {!configured && (
+        <p className="field-error" role="alert">
+          Google Sheets is not configured on the API yet.
+        </p>
+      )}
+      {error && !addOpen && !pendingRemove && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {sheets.map((sheet) => {
+        const problem = sheet.lastError ? sheetProblem(sheet.lastError) : null;
+        return (
+          <div key={sheet.id} className="sheet-source">
+            <div className="sheet-source-copy">
+              <strong>{sheet.name}</strong>
+              <div className="muted">
+                {sheet.tab}
+                {` · ${sheet.rowsImported} imported`}
+                {sheet.rowsSeen ? ` · ${sheet.rowsSeen} rows` : ""}
+              </div>
+              <div className="muted">
+                {leadSheetFields
+                  .map(([key, label]) => `${label}: ${sheet.columns?.[key] || defaultLeadSheetColumns[key]}`)
+                  .join(" · ")}
+              </div>
+              {problem && (
+                <p className="field-error" role="alert">
+                  {problem.text}{" "}
+                  {problem.href && (
+                    <a href={problem.href} target="_blank" rel="noreferrer">
+                      Enable Google Sheets
+                    </a>
+                  )}
+                </p>
+              )}
+            </div>
+            <div className="sheet-source-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                aria-label={`Edit ${sheet.name}`}
+                title="Edit"
+                onClick={() => openEditSheet(sheet)}
+              >
+                <Pencil size={16} />
+              </button>
+              <button
+                type="button"
+                className="button button-outline"
+                aria-label={syncingId === sheet.id ? `Syncing ${sheet.name}` : `Sync ${sheet.name}`}
+                title={syncingId === sheet.id ? "Syncing…" : "Sync"}
+                disabled={syncingId === sheet.id}
+                onClick={() => void syncSheet(sheet.id)}
+              >
+                <RefreshCw size={16} className={syncingId === sheet.id ? "sheet-source-spin" : undefined} />
+              </button>
+              <button
+                type="button"
+                className="button sheet-source-remove"
+                aria-label={`Remove ${sheet.name}`}
+                title="Remove"
+                onClick={() => setPendingRemove(sheet)}
+              >
+                <Trash2 size={16} />
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {!sheets.length && !error && (
+        <EmptyState
+          title="No sheets yet"
+          description="Add a Google Sheet to import each row as one record."
+        />
+      )}
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          setAddOpen(open);
+          if (!open) {
+            setError("");
+            setEditingId(null);
+          }
+        }}
+      >
+        <DialogContent className="staff-user-dialog">
+          <DialogTitle>{editingId ? "Edit sheet" : "Add a sheet"}</DialogTitle>
+          <DialogDescription>
+            The first row is the header. Each later row is stored as one record.
+            Put the manager&apos;s login email in the Manager email column.
+          </DialogDescription>
+          <form onSubmit={saveSheet} className="stack">
+            <div className="form-field">
+              <label htmlFor="lead-sheet-label">Sheet label</label>
+              <input
+                id="lead-sheet-label"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="lead-sheet-id">Spreadsheet id</label>
+              <input
+                id="lead-sheet-id"
+                value={spreadsheetId}
+                onChange={(event) => setSpreadsheetId(event.target.value)}
+                required
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="lead-sheet-tab">Tab name</label>
+              <input
+                id="lead-sheet-tab"
+                value={tab}
+                onChange={(event) => setTab(event.target.value)}
+                required
+              />
+            </div>
+            {leadSheetFields.map(([key, label]) => (
+              <div className="form-field" key={key}>
+                <label htmlFor={`lead-sheet-col-${key}`}>{label}</label>
+                <input
+                  id={`lead-sheet-col-${key}`}
+                  value={columns[key]}
+                  onChange={(event) =>
+                    setColumns((current) => ({ ...current, [key]: event.target.value }))
+                  }
+                  required
+                />
+              </div>
+            ))}
+            {error && addOpen && (
+              <p className="field-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="button button-primary" disabled={saving}>
+              {saving ? "Saving…" : editingId ? "Save sheet" : "Add sheet"}
+            </button>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!pendingRemove}
+        onOpenChange={(open) => {
+          if (open || removing) return;
+          setPendingRemove(null);
+          setError("");
+        }}
+      >
+        <DialogContent className="staff-user-dialog">
+          <DialogTitle>Remove this sheet?</DialogTitle>
+          <DialogDescription>
+            {pendingRemove?.name} will stop syncing, and its imported rows will be removed.
+          </DialogDescription>
+          {error && pendingRemove && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="row">
+            <button
+              type="button"
+              className="button"
+              disabled={removing}
+              onClick={() => {
+                setPendingRemove(null);
+                setError("");
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={removing}
+              onClick={() => void removeSheet()}
+            >
+              {removing ? "Removing…" : "Remove"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
 function PartnerSheets() {
   const [sheets, setSheets] = useState<PartnerSheet[]>([]);
   const [configured, setConfigured] = useState(true);
@@ -2820,6 +3615,7 @@ function PartnerSheets() {
   const [addOpen, setAddOpen] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<PartnerSheet | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [syncingId, setSyncingId] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -2897,12 +3693,15 @@ function PartnerSheets() {
 
   async function syncSheet(id: string) {
     setError("");
+    setSyncingId(id);
     try {
       await api(`/admin/partner-sheets/${id}/sync`, { method: "POST" });
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not sync that sheet.");
       await load();
+    } finally {
+      setSyncingId("");
     }
   }
 
@@ -2924,7 +3723,7 @@ function PartnerSheets() {
   return (
     <section className="panel stack">
       <div className="row spread">
-        <h2>Partner sheets</h2>
+        <h2>Vahan sheets</h2>
         <button type="button" className="button button-primary" onClick={openAddSheet}>
           Add sheet
         </button>
@@ -2945,8 +3744,8 @@ function PartnerSheets() {
       {sheets.map((sheet) => {
         const problem = sheet.lastError ? sheetProblem(sheet.lastError) : null;
         return (
-          <div key={sheet.id} className="row spread">
-            <div>
+          <div key={sheet.id} className="sheet-source">
+            <div className="sheet-source-copy">
               <strong>{sheet.name}</strong>
               <div className="muted">
                 {sheet.tab}
@@ -2976,15 +3775,34 @@ function PartnerSheets() {
                 </p>
               )}
             </div>
-            <div className="row">
-              <button type="button" className="button" onClick={() => openEditSheet(sheet)}>
-                Edit
+            <div className="sheet-source-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                aria-label={`Edit ${sheet.name}`}
+                title="Edit"
+                onClick={() => openEditSheet(sheet)}
+              >
+                <Pencil size={16} />
               </button>
-              <button type="button" className="button" onClick={() => syncSheet(sheet.id)}>
-                Sync
+              <button
+                type="button"
+                className="button button-outline"
+                aria-label={syncingId === sheet.id ? `Syncing ${sheet.name}` : `Sync ${sheet.name}`}
+                title={syncingId === sheet.id ? "Syncing…" : "Sync"}
+                disabled={syncingId === sheet.id}
+                onClick={() => void syncSheet(sheet.id)}
+              >
+                <RefreshCw size={16} className={syncingId === sheet.id ? "sheet-source-spin" : undefined} />
               </button>
-              <button type="button" className="text-link" onClick={() => setPendingRemove(sheet)}>
-                Remove
+              <button
+                type="button"
+                className="button sheet-source-remove"
+                aria-label={`Remove ${sheet.name}`}
+                title="Remove"
+                onClick={() => setPendingRemove(sheet)}
+              >
+                <Trash2 size={16} />
               </button>
             </div>
           </div>
@@ -3295,8 +4113,8 @@ function OutputSheets() {
       {sheets.map((sheet) => {
         const problem = sheet.lastError ? sheetProblem(sheet.lastError, "editor") : null;
         return (
-          <div key={sheet.id} className="row spread">
-            <div>
+          <div key={sheet.id} className="sheet-source">
+            <div className="sheet-source-copy">
               <strong>{sheet.name}</strong>
               <div className="muted">
                 {sheet.tab}
@@ -3330,20 +4148,34 @@ function OutputSheets() {
                 </p>
               )}
             </div>
-            <div className="row">
-              <button type="button" className="button" onClick={() => openEdit(sheet)}>
-                Edit
+            <div className="sheet-source-actions">
+              <button
+                type="button"
+                className="button button-outline"
+                aria-label={`Edit ${sheet.name}`}
+                title="Edit"
+                onClick={() => openEdit(sheet)}
+              >
+                <Pencil size={16} />
               </button>
               <button
                 type="button"
-                className="button"
+                className="button button-outline"
+                aria-label={pushingId === sheet.id ? `Pushing ${sheet.name}` : `Push ${sheet.name}`}
+                title={pushingId === sheet.id ? "Pushing…" : "Push"}
                 disabled={pushingId === sheet.id}
                 onClick={() => void pushSheet(sheet.id)}
               >
-                {pushingId === sheet.id ? "Pushing…" : "Push"}
+                <Upload size={16} />
               </button>
-              <button type="button" className="text-link" onClick={() => setPendingRemove(sheet)}>
-                Remove
+              <button
+                type="button"
+                className="button sheet-source-remove"
+                aria-label={`Remove ${sheet.name}`}
+                title="Remove"
+                onClick={() => setPendingRemove(sheet)}
+              >
+                <Trash2 size={16} />
               </button>
             </div>
           </div>
@@ -3455,6 +4287,262 @@ function OutputSheets() {
   );
 }
 
+const teamCallStatusLabels: Record<string, string> = {
+  interested: "Interested",
+  notInterested: "Not interested",
+  notReachable: "Not reachable",
+  ringingNotReachable: "Ringing not reachable",
+  callbackRequested: "Call back",
+  schedule: "Schedule",
+  inProgression: "In progression",
+  notRelevant: "Not relevant",
+  wrongNumber: "Incorrect number",
+  dnd: "DND",
+  switchedOff: "Switched off",
+  salaryIssue: "Salary issue",
+  locationIssue: "Location issue",
+  alreadyEmployed: "Already employed",
+  interviewScheduled: "Interview scheduled",
+  interviewCompleted: "Interview completed",
+  joined: "Joined",
+  notJoined: "Not joined",
+};
+
+type TeamCallPerson = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  attempts: number;
+  statuses: Record<string, number>;
+};
+
+function formatDdMmYyyy(iso: string) {
+  const [year, month, day] = iso.split("-");
+  if (!year || !month || !day) return "";
+  return `${day}/${month}/${year}`;
+}
+
+function TeamCallDateField({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (value: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <label className="team-call-date">
+      <span className={value ? undefined : "is-placeholder"}>
+        {value ? formatDdMmYyyy(value) : "dd/mm/yyyy"}
+      </span>
+      <Calendar size={14} strokeWidth={1.75} aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="date"
+        value={value}
+        min={min}
+        max={max}
+        aria-label={label}
+        onChange={(e) => onChange(e.target.value)}
+        onInput={(e) => onChange(e.currentTarget.value)}
+        onClick={() => {
+          try {
+            inputRef.current?.showPicker?.();
+          } catch {
+            inputRef.current?.focus();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+function AdminMyTeam() {
+  const today = isoDay();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [people, setPeople] = useState<TeamCallPerson[]>([]);
+  const [statuses, setStatuses] = useState<string[]>(Object.keys(teamCallStatusLabels));
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const pageSize = 10;
+
+  useEffect(() => {
+    const next = query.trim();
+    if (next === search) return;
+    const timer = window.setTimeout(() => {
+      setSearch(next);
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [query, search]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(pageSize),
+    });
+    const fromDay = from || to;
+    const toDay = to || from;
+    if (fromDay) params.set("from", fromDay);
+    if (toDay) params.set("to", toDay);
+    if (search) params.set("q", search);
+    api<{
+      statuses: string[];
+      people: TeamCallPerson[];
+      page: number;
+      pages: number;
+      total: number;
+    }>(`/admin/team/call-status?${params.toString()}`)
+      .then((data) => {
+        if (cancelled) return;
+        setPeople(data.people);
+        setTotal(data.total || 0);
+        setPages(Math.max(1, data.pages || 1));
+        if (data.page && data.page !== page) setPage(data.page);
+        if (data.statuses?.length) setStatuses(data.statuses);
+        setError("");
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof ApiError ? err.message : "Could not load call statuses.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [from, to, search, page]);
+
+  const rangeStart = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const rangeEnd = Math.min(page * pageSize, total);
+
+  if (loading && !people.length && !error) {
+    return <AdminTableShimmer rows={8} />;
+  }
+
+  return (
+    <section className="panel stack">
+      <form
+        className="table-controls team-call-controls"
+        onSubmit={(e) => e.preventDefault()}
+      >
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search this team"
+          aria-label="Search this team"
+        />
+        <div className="team-call-dates">
+          <TeamCallDateField
+            label="From"
+            value={from}
+            max={to || today}
+            onChange={(next) => {
+              if (!next) return;
+              setFrom(next);
+              if (to && next > to) setTo(next);
+              setPage(1);
+            }}
+          />
+          <TeamCallDateField
+            label="To"
+            value={to}
+            min={from || undefined}
+            max={today}
+            onChange={(next) => {
+              if (!next) return;
+              setTo(next);
+              setPage(1);
+            }}
+          />
+        </div>
+      </form>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="table-wrap team-call-wrap">
+        <table className="data-table team-call-table">
+          <thead>
+            <tr>
+              <th>Person</th>
+              <th>Attempts</th>
+              {statuses.map((status) => (
+                <th key={status}>{teamCallStatusLabels[status] || status}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {people.map((person) => (
+              <tr key={person.id}>
+                <td data-label="Person">
+                  <div className="team-call-person">
+                    <strong>{person.name || person.email || "Unnamed"}</strong>
+                  </div>
+                </td>
+                <td data-label="Attempts">{person.attempts}</td>
+                {statuses.map((status) => (
+                  <td key={status} data-label={teamCallStatusLabels[status] || status}>
+                    {person.statuses[status] || 0}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!loading && !people.length && !error && (
+        <EmptyState
+          title="No people on this team"
+          description="Managers, partners, and recruiters show here with their saved call statuses."
+        />
+      )}
+      {total > 0 && (
+        <nav className="table-pager team-call-pager" aria-label="Team pages">
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={page <= 1 || loading}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+          >
+            Previous
+          </button>
+          <span>
+            {rangeStart}–{rangeEnd} of {total}
+          </span>
+          <button
+            type="button"
+            className="button button-outline"
+            disabled={page >= pages || loading}
+            onClick={() => setPage((value) => Math.min(pages, value + 1))}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
+  );
+}
+
 function CompanyPicks({
   companies,
   selected,
@@ -3492,7 +4580,8 @@ function AdminStaffUsers() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState<"hiring_manager" | "recruiter">("recruiter");
+  const [role, setRole] = useState<"hiring_manager" | "partner" | "recruiter">("recruiter");
+  const [selectPortal, setSelectPortal] = useState<HTMLElement | null>(null);
   const [createCompanies, setCreateCompanies] = useState<string[]>([]);
   const [createManager, setCreateManager] = useState("");
   const [error, setError] = useState("");
@@ -3539,7 +4628,9 @@ function AdminStaffUsers() {
         api<{ companies: AdminCompany[] }>("/admin/companies"),
       ]);
       setUsers(
-        data.users.filter((user) => user.role === "hiring_manager" || user.role === "recruiter"),
+        data.users.filter(
+          (user) => isManagerRole(user.role) || user.role === "recruiter",
+        ),
       );
       setCompanies(companyData.companies);
       setError("");
@@ -3550,6 +4641,10 @@ function AdminStaffUsers() {
 
   useEffect(() => {
     load();
+  }, []);
+
+  useEffect(() => {
+    setSelectPortal(document.body);
   }, []);
 
   async function createUser(e: React.FormEvent) {
@@ -3656,7 +4751,11 @@ function AdminStaffUsers() {
     }
   }
 
-  const hiringManagers = users.filter((account) => account.role === "hiring_manager");
+  const staffManagers = users.filter((account) => isManagerRole(account.role));
+  const staffManagerOptions = staffManagers.map((manager) => ({
+    value: manager.id,
+    label: `${manager.name || manager.email} (${roleLabel(manager.role)})`,
+  }));
 
   return (
     <div className="stack">
@@ -3730,14 +4829,28 @@ function AdminStaffUsers() {
         </div>
         {!users.length && !error && (
           <EmptyState
-            title="No hiring managers or recruiters yet"
-            description="Add a hiring manager, then add recruiters under that manager. Their applications stay visible to the manager."
+            title="No managers, partners, or recruiters yet"
+            description="Add a hiring manager or partner, then add recruiters under them. Their applications stay visible to that manager."
           />
         )}
       </section>
       <Dialog open={createOpen} onOpenChange={(open) => !open && closeCreate()}>
-        <DialogContent className="staff-user-dialog">
-          <DialogTitle>Add a hiring manager or recruiter</DialogTitle>
+        <DialogContent
+          className="staff-user-dialog"
+          onPointerDownOutside={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target?.closest(".staff-select__menu-portal")) {
+              event.preventDefault();
+            }
+          }}
+          onInteractOutside={(event) => {
+            const target = event.target as HTMLElement | null;
+            if (target?.closest(".staff-select__menu-portal")) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <DialogTitle>Add a hiring manager, partner, or recruiter</DialogTitle>
           <DialogDescription>
             They sign in with this email and password. Share the password with them directly.
           </DialogDescription>
@@ -3784,37 +4897,50 @@ function AdminStaffUsers() {
             </div>
             <div className="form-field">
               <label htmlFor="staff-role">Role</label>
-              <select
-                id="staff-role"
-                value={role}
-                onChange={(e) =>
-                  setRole(
-                    e.target.value === "hiring_manager" ? "hiring_manager" : "recruiter",
-                  )
-                }
-              >
-                <option value="recruiter">Recruiter</option>
-                <option value="hiring_manager">Hiring manager</option>
-              </select>
+              <Select
+                inputId="staff-role"
+                instanceId="staff-role"
+                className="staff-select"
+                classNamePrefix="staff-select"
+                options={staffRoleOptions}
+                value={staffRoleOptions.find((option) => option.value === role) || staffRoleOptions[0]}
+                onChange={(option) => {
+                  if (!option) return;
+                  setRole(option.value);
+                }}
+                isSearchable={false}
+                isClearable={false}
+                menuPortalTarget={selectPortal}
+                menuPosition="fixed"
+                styles={{
+                  menuPortal: (base) => ({ ...base, zIndex: 120 }),
+                }}
+              />
             </div>
             {role === "recruiter" && (
               <div className="form-field">
-                <label htmlFor="staff-manager">Hiring manager</label>
-                <select
-                  id="staff-manager"
-                  value={createManager}
-                  onChange={(e) => setCreateManager(e.target.value)}
+                <label htmlFor="staff-manager">Hiring manager or partner</label>
+                <Select
+                  inputId="staff-manager"
+                  instanceId="staff-manager"
+                  className="staff-select"
+                  classNamePrefix="staff-select"
+                  options={staffManagerOptions}
+                  value={staffManagerOptions.find((option) => option.value === createManager) || null}
+                  onChange={(option) => setCreateManager(option?.value || "")}
+                  placeholder="Select a hiring manager or partner"
+                  isSearchable
+                  isClearable={false}
+                  isDisabled={!staffManagers.length}
                   required
-                >
-                  <option value="">Select a hiring manager</option>
-                  {hiringManagers.map((manager) => (
-                    <option key={manager.id} value={manager.id}>
-                      {manager.name || manager.email}
-                    </option>
-                  ))}
-                </select>
-                {!hiringManagers.length && (
-                  <p className="muted">Add a hiring manager before adding a recruiter.</p>
+                  menuPortalTarget={selectPortal}
+                  menuPosition="fixed"
+                  styles={{
+                    menuPortal: (base) => ({ ...base, zIndex: 120 }),
+                  }}
+                />
+                {!staffManagers.length && (
+                  <p className="muted">Add a hiring manager or partner before adding a recruiter.</p>
                 )}
               </div>
             )}
@@ -3824,7 +4950,7 @@ function AdminStaffUsers() {
               </span>
               {role === "recruiter" && (
                 <p className="muted">
-                  This recruiter also sees every company assigned to their hiring manager.
+                  This recruiter also sees every company assigned to their hiring manager or partner.
                 </p>
               )}
               <CompanyPicks
@@ -3851,23 +4977,23 @@ function AdminStaffUsers() {
           </DialogTitle>
           <DialogDescription>
             {assignUser?.role === "recruiter"
-              ? `${assignUser.name || assignUser.email} reports to the hiring manager you choose and sees that manager's companies.`
+              ? `${assignUser.name || assignUser.email} reports to the hiring manager or partner you choose and sees that manager's companies.`
               : `${assignUser?.name || assignUser?.email} sees applications for the companies you select. Recruiters on their team see those applications too.`}
           </DialogDescription>
           <form onSubmit={saveCompanies} className="stack">
             {assignUser?.role === "recruiter" && (
               <div className="form-field">
-                <label htmlFor="assign-manager">Hiring manager</label>
+                <label htmlFor="assign-manager">Hiring manager or partner</label>
                 <select
                   id="assign-manager"
                   value={assignManager}
                   onChange={(e) => setAssignManager(e.target.value)}
                   required
                 >
-                  <option value="">Select a hiring manager</option>
-                  {hiringManagers.map((manager) => (
+                  <option value="">Select a hiring manager or partner</option>
+                  {staffManagers.map((manager) => (
                     <option key={manager.id} value={manager.id}>
-                      {manager.name || manager.email}
+                      {manager.name || manager.email} ({roleLabel(manager.role)})
                     </option>
                   ))}
                 </select>
@@ -3897,22 +5023,22 @@ function AdminStaffUsers() {
           </DialogDescription>
           <form onSubmit={saveManager} className="stack">
             <div className="form-field">
-              <label htmlFor="change-manager">Hiring manager</label>
+              <label htmlFor="change-manager">Hiring manager or partner</label>
               <select
                 id="change-manager"
                 value={managerChoice}
                 onChange={(e) => setManagerChoice(e.target.value)}
                 required
               >
-                <option value="">Select a hiring manager</option>
-                {hiringManagers.map((manager) => (
+                <option value="">Select a hiring manager or partner</option>
+                {staffManagers.map((manager) => (
                   <option key={manager.id} value={manager.id}>
-                    {manager.name || manager.email}
+                    {manager.name || manager.email} ({roleLabel(manager.role)})
                   </option>
                 ))}
               </select>
-              {!hiringManagers.length && (
-                <p className="muted">Add a hiring manager before assigning one.</p>
+              {!staffManagers.length && (
+                <p className="muted">Add a hiring manager or partner before assigning one.</p>
               )}
             </div>
             <div className="stack">
@@ -3936,7 +5062,7 @@ function AdminStaffUsers() {
                 {managerError}
               </p>
             )}
-            <button className="button button-primary" disabled={managerSaving || !hiringManagers.length}>
+            <button className="button button-primary" disabled={managerSaving || !staffManagers.length}>
               {managerSaving ? "Saving…" : "Save manager"}
             </button>
           </form>
@@ -5259,7 +6385,7 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
       <div className="container page-content">
         <EmptyState
           title="Staff sign-in required"
-          description="Admins, hiring managers and recruiters sign in with email and password."
+          description="Admins, hiring managers, partners and recruiters sign in with email and password."
         >
           <Link className="button button-primary" href="/login?role=admin">
             Staff login
@@ -5272,9 +6398,13 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
   const visibleView =
     user.role === "admin"
       ? view
-      : user.role === "hiring_manager" || user.role === "recruiter"
-        ? "all-applications"
-        : "";
+      : isManagerRole(user.role)
+        ? view === "my-team" || view === "leads"
+          ? view
+          : "all-applications"
+        : user.role === "recruiter"
+          ? "all-applications"
+          : "";
 
   if (!visibleView) {
     return (
@@ -5355,15 +6485,23 @@ export function AdminPage({ view = "overview" }: { view?: string }) {
         <AdminTraffic />
       ) : visibleView === "jobs" ? (
         <AdminModeration />
+      ) : visibleView === "scheduler" ? (
+        <AdminScheduler />
       ) : visibleView === "applications" || visibleView === "candidates" ? (
         <AdminApplications mode={visibleView} />
       ) : visibleView === "all-applications" ? (
         <AllApplications />
-      ) : visibleView === "sheets" ? (
+      ) : visibleView === "my-team" ? (
+        <AdminMyTeam />
+      ) : visibleView === "leads" ? (
+        <AdminLeads />
+      ) : visibleView === "vahan-sheets" ? (
         <>
           <PartnerSheets />
           <OutputSheets />
         </>
+      ) : visibleView === "sheets" ? (
+        <LeadSheets />
       ) : visibleView === "client-api" ? (
         <AdminClientApi />
       ) : visibleView === "check-companies" ? (

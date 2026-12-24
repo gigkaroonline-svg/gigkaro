@@ -14,7 +14,8 @@ import { allocateJobSlug, serializeJob } from "../utils/jobs.js";
 import { uploadCompanyLogo } from "../utils/gcs.js";
 import { locationCatalog } from "../data/taxonomy.js";
 import { getIndiaPincode } from "../utils/indiaPincodes.js";
-import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
+import { indexingQuotaUsage, notifyGoogleJobUrl } from "../utils/googleIndexing.js";
+import { siteRebuildEnabled, siteRebuildState } from "../services/siteRebuild.js";
 import { notifyNearbyCandidates } from "../services/nearbyJobAlerts.js";
 import { normalizeRecruiterKey } from "../services/partnerCheck.js";
 import type { AuthRequest } from "../middleware/auth.js";
@@ -225,11 +226,18 @@ export async function listAdminJobs(
 ) {
   try {
     const status = String(req.query.status || "");
+    const scheduledOnly = String(req.query.scheduled || "") === "1";
     const q = String(req.query.q || "").trim();
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const filter: Record<string, unknown> = {};
-    if (status && jobStatuses.includes(status as (typeof jobStatuses)[number])) {
+    if (scheduledOnly) {
+      filter.status = "Pending approval";
+      filter.scheduledActivateAt = { $ne: null };
+    } else if (
+      status &&
+      jobStatuses.includes(status as (typeof jobStatuses)[number])
+    ) {
       filter.status = status;
     }
     if (q) {
@@ -240,10 +248,13 @@ export async function listAdminJobs(
         { locality: new RegExp(q, "i") },
       ];
     }
+    const sort: Record<string, 1 | -1> = scheduledOnly
+      ? { scheduledActivateAt: 1 }
+      : { updatedAt: -1 };
     const [total, jobs] = await Promise.all([
       Job.countDocuments(filter),
       Job.find(filter)
-        .sort({ updatedAt: -1 })
+        .sort(sort)
         .skip((page - 1) * limit)
         .limit(limit),
     ]);
@@ -251,6 +262,88 @@ export async function listAdminJobs(
       total,
       page,
       jobs: jobs.map((j) => serializeJob(j)),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function jobScheduleSummary(
+  _req: unknown,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const pendingFilter = {
+      status: "Pending approval",
+      scheduledActivateAt: { $ne: null },
+    };
+    const [
+      byDay,
+      firstJob,
+      lastJob,
+      expiringActive,
+      quota,
+      deferredIndexing,
+      rebuildState,
+      waitingBuild,
+    ] = await Promise.all([
+      Job.aggregate<{ _id: string; count: number }>([
+        { $match: pendingFilter },
+        {
+          $group: {
+            _id: {
+              $dateToString: {
+                format: "%Y-%m-%d",
+                date: "$scheduledActivateAt",
+                timezone: "+05:30",
+              },
+            },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Job.findOne(pendingFilter)
+        .sort({ scheduledActivateAt: 1 })
+        .select("scheduledActivateAt")
+        .lean(),
+      Job.findOne(pendingFilter)
+        .sort({ scheduledActivateAt: -1 })
+        .select("scheduledActivateAt")
+        .lean(),
+      Job.countDocuments({
+        status: "Active",
+        scheduledExpireAt: { $ne: null },
+      }),
+      indexingQuotaUsage(),
+      Job.countDocuments({ lastIndexStatus: "deferred" }),
+      siteRebuildState(),
+      Job.countDocuments({ lastIndexStatus: "waiting-build" }),
+    ]);
+
+    const days = byDay.map((row) => ({ day: row._id, count: row.count }));
+    const totalScheduled = days.reduce((sum, d) => sum + d.count, 0);
+
+    res.json({
+      totalScheduled,
+      expiringActive,
+      nextActivateAt: firstJob?.scheduledActivateAt
+        ? new Date(firstJob.scheduledActivateAt).toISOString()
+        : null,
+      lastActivateAt: lastJob?.scheduledActivateAt
+        ? new Date(lastJob.scheduledActivateAt).toISOString()
+        : null,
+      days,
+      indexing: { ...quota, deferred: deferredIndexing },
+      rebuild: {
+        enabled: siteRebuildEnabled(),
+        waiting: waitingBuild,
+        lastTriggeredAt: rebuildState?.lastTriggeredAt
+          ? new Date(rebuildState.lastTriggeredAt).toISOString()
+          : null,
+        lastError: rebuildState?.lastError || "",
+      },
     });
   } catch (err) {
     next(err);

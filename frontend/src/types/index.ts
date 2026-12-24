@@ -47,6 +47,17 @@ export type Job = {
   requirements: string[];
   status?: "Pending approval" | "Active" | "Paused" | "Rejected" | "Expired";
   showEverywhere?: boolean;
+  scheduledActivateAt?: string | null;
+  scheduledExpireAt?: string | null;
+  lastIndexedAt?: string | null;
+  lastIndexStatus?:
+    | "ok"
+    | "failed"
+    | "skipped"
+    | "deferred"
+    | "waiting-build"
+    | null;
+  lastIndexError?: string;
 };
 export type Application = {
   id: string;

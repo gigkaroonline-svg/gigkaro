@@ -1,6 +1,13 @@
 import { env } from "../config/env.js";
 import { Job } from "../models/Job.js";
 import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
+import { recordIndexResult, retryDeferredIndexing } from "./indexingQueue.js";
+import {
+  WAITING_BUILD_NOTE,
+  maybeTriggerSiteRebuild,
+  releaseBuiltJobs,
+  siteRebuildEnabled,
+} from "./siteRebuild.js";
 import { notifyNearbyCandidates } from "./nearbyJobAlerts.js";
 
 const BATCH_SIZE = 10;
@@ -51,37 +58,34 @@ export async function activateDueJobs(now = new Date()) {
   const postedAt = istParts(now).day;
   let activated = 0;
 
+  const waitForBuild = siteRebuildEnabled();
+
   for (const job of due) {
     job.status = "Active";
     job.postedAt = postedAt;
     job.scheduledActivateAt = null;
+    job.publishedAt = now;
+    if (waitForBuild) {
+      // Page is the noindex client shell until the next prerender.
+      job.lastIndexStatus = "waiting-build";
+      job.lastIndexError = WAITING_BUILD_NOTE;
+    }
     await job.save();
     activated += 1;
 
-    void notifyGoogleJobUrl(job.slug, "URL_UPDATED", {
-      showEverywhere: Boolean(job.showEverywhere),
-      city: job.city || "",
-      locality: job.locality || "",
-    }).then(async (result) => {
-      try {
-        await Job.updateOne(
-          { _id: job._id },
-          {
-            $set: {
-              lastIndexedAt: new Date(),
-              lastIndexStatus: result.skipped
-                ? "skipped"
-                : result.ok
-                  ? "ok"
-                  : "failed",
-              lastIndexError: result.error || "",
-            },
-          },
-        );
-      } catch {
-        /* ignore index bookkeeping errors */
-      }
-    });
+    if (!waitForBuild) {
+      void notifyGoogleJobUrl(job.slug, "URL_UPDATED", {
+        showEverywhere: Boolean(job.showEverywhere),
+        city: job.city || "",
+        locality: job.locality || "",
+      }).then(async (result) => {
+        try {
+          await recordIndexResult(job._id, result);
+        } catch {
+          /* ignore index bookkeeping errors */
+        }
+      });
+    }
 
     void notifyNearbyCandidates(job).catch((err) => {
       console.error(
@@ -110,6 +114,15 @@ export function startJobPublishScheduler() {
       const result = await activateDueJobs();
       if (!result.skipped && result.activated > 0) {
         console.log(`Job publish: activated=${result.activated}`);
+      }
+      const rebuild = await maybeTriggerSiteRebuild();
+      if (rebuild.triggered) console.log("Site rebuild triggered for newly published jobs");
+      else if (rebuild.error) console.error(`Site rebuild hook failed: ${rebuild.error}`);
+      const released = await releaseBuiltJobs();
+      if (released > 0) console.log(`Site rebuild settled: queued ${released} jobs for Google`);
+      const retry = await retryDeferredIndexing();
+      if (retry.retried > 0) {
+        console.log(`Google indexing retry: sent=${retry.retried}`);
       }
     } catch (err) {
       console.error(

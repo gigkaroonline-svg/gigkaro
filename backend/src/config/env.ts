@@ -7,11 +7,35 @@ function parseIdentifiers(raw: string | undefined) {
     .filter(Boolean);
 }
 
+function parseCorsOrigins(raw: string | undefined) {
+  const configured = (raw || "http://127.0.0.1:3000")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const origins = new Set(configured);
+  for (const origin of configured) {
+    try {
+      const url = new URL(origin);
+      if (url.hostname === "localhost") {
+        url.hostname = "127.0.0.1";
+        origins.add(url.origin);
+      } else if (url.hostname === "127.0.0.1") {
+        url.hostname = "localhost";
+        origins.add(url.origin);
+      }
+    } catch {
+      // Keep the configured value even if it is not a URL.
+    }
+  }
+  return [...origins];
+}
+
 export const env = {
   port: Number(process.env.PORT || 5000),
   mongoUri: process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/gigkaro",
   jwtSecret: process.env.JWT_SECRET || "gigkaro-dev-secret",
   corsOrigin: process.env.CORS_ORIGIN || "http://127.0.0.1:3000",
+  corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN),
   smsGupshupUserId: process.env.SMS_GUPSHUP_USERID || "",
   smsGupshupPassword: process.env.SMS_GUPSHUP_PASSWORD || "",
   smsGupshupUrl: (
@@ -69,6 +93,30 @@ export const env = {
   googleIndexingBatchSize: Math.max(
     1,
     Math.min(100, Number(process.env.GOOGLE_INDEXING_BATCH_SIZE || 50) || 50),
+  ),
+  /**
+   * Vercel deploy hook URL(s), comma-separated. When set, newly published jobs
+   * wait for a frontend rebuild (so their page is prerendered and indexable)
+   * before Google is notified.
+   */
+  vercelDeployHookUrls: (process.env.VERCEL_DEPLOY_HOOK_URL || "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean),
+  /** Minimum minutes between triggered frontend rebuilds. */
+  siteRebuildIntervalMinutes: Math.max(
+    15,
+    Number(process.env.SITE_REBUILD_INTERVAL_MINUTES || 180) || 180,
+  ),
+  /** Minutes to wait after triggering a rebuild before notifying Google. */
+  siteRebuildSettleMinutes: Math.max(
+    5,
+    Number(process.env.SITE_REBUILD_SETTLE_MINUTES || 40) || 40,
+  ),
+  /** Shared cap on Indexing API publishes per Google quota day (default quota is 200). */
+  googleIndexingDailyLimit: Math.max(
+    1,
+    Number(process.env.GOOGLE_INDEXING_DAILY_LIMIT || 190) || 190,
   ),
   /** API key for client access to non-bike output candidates. */
   outputClientApiKey: (process.env.OUTPUT_CLIENT_API_KEY || "").trim(),

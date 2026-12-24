@@ -55,6 +55,11 @@ export type JobLike = {
   status?: string;
   jobKey?: string;
   showEverywhere?: boolean;
+  scheduledActivateAt?: Date | string | null;
+  scheduledExpireAt?: Date | string | null;
+  lastIndexedAt?: Date | string | null;
+  lastIndexStatus?: string | null;
+  lastIndexError?: string | null;
 };
 
 export function serializeJob(
@@ -106,6 +111,17 @@ export function serializeJob(
     requirements: job.requirements,
     status: job.status ?? "Active",
     showEverywhere: !!job.showEverywhere,
+    scheduledActivateAt: job.scheduledActivateAt
+      ? new Date(job.scheduledActivateAt).toISOString()
+      : null,
+    scheduledExpireAt: job.scheduledExpireAt
+      ? new Date(job.scheduledExpireAt).toISOString()
+      : null,
+    lastIndexedAt: job.lastIndexedAt
+      ? new Date(job.lastIndexedAt).toISOString()
+      : null,
+    lastIndexStatus: job.lastIndexStatus ?? null,
+    lastIndexError: job.lastIndexError ?? "",
   };
 }
 
