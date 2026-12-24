@@ -3,6 +3,7 @@ import { Job } from "../models/Job.js";
 import { JobFreshnessRun } from "../models/JobFreshnessRun.js";
 import { env } from "../config/env.js";
 import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
+import { lowPriorityCeiling } from "./indexingQueue.js";
 
 export type FreshnessSlot = "A" | "B" | "C";
 
@@ -170,10 +171,12 @@ export async function runJobFreshnessSlot(
 
   const cohort = selectCohort(jobs, slot, day, limit);
   const today = new Date().toISOString().slice(0, 10);
+  const maxDailyUsed = await lowPriorityCeiling();
   let notified = 0;
   let failed = 0;
   let skipped = 0;
   let stoppedEarly = false;
+  let quotaReserved = false;
 
   for (const job of cohort) {
     if (dryRun || !env.googleIndexingEnabled) {
@@ -199,7 +202,14 @@ export async function runJobFreshnessSlot(
       showEverywhere: Boolean(job.showEverywhere),
       city: job.city || "",
       locality: job.locality || "",
+      maxDailyUsed,
     });
+
+    if (result.deferred) {
+      // Quota left today belongs to scheduled publishes/expiries; try next slot.
+      quotaReserved = true;
+      break;
+    }
 
     if (result.ok && !result.skipped) {
       notified += 1;
@@ -253,9 +263,11 @@ export async function runJobFreshnessSlot(
   run.skipped = skipped;
   run.dryRun = dryRun;
   run.completedAt = new Date();
-  run.note = stoppedEarly
-    ? "Stopped early after HTTP 429"
-    : `Processed ${cohort.length} jobs`;
+  run.note = quotaReserved
+    ? `Stopped at daily quota ceiling (${maxDailyUsed}) to keep room for scheduled jobs`
+    : stoppedEarly
+      ? "Stopped early after HTTP 429"
+      : `Processed ${cohort.length} jobs`;
   await run.save();
 
   return {

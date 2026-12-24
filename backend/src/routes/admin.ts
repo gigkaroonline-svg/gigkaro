@@ -8,6 +8,7 @@ import {
 import {
   analyticsSummary,
   listAdminJobs,
+  jobScheduleSummary,
   createAdminJob,
   patchAdminJob,
   runJobFreshness,
@@ -95,6 +96,7 @@ adminRouter.use(requireRole("admin"));
 adminRouter.get("/analytics/summary", analyticsSummary);
 adminRouter.get("/analytics/traffic", analyticsTraffic);
 adminRouter.get("/jobs", listAdminJobs);
+adminRouter.get("/jobs/schedule", jobScheduleSummary);
 adminRouter.post("/jobs", createAdminJob);
 adminRouter.patch("/jobs/:id", patchAdminJob);
 adminRouter.post("/jobs/freshness-run", runJobFreshness);

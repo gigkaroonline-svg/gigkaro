@@ -1,5 +1,6 @@
 import { createSign } from "node:crypto";
 import { env } from "../config/env.js";
+import { IndexingQuota } from "../models/IndexingQuota.js";
 import { slugWithoutPincode } from "./jobs.js";
 
 type IndexingType = "URL_UPDATED" | "URL_DELETED";
@@ -10,13 +11,69 @@ export type IndexingResult = {
   url: string;
   error?: string;
   skipped?: boolean;
+  /** Not sent because today's quota is used up; retry after the reset. */
+  deferred?: boolean;
 };
 
 type NotifyOptions = {
   showEverywhere?: boolean;
   city?: string;
   locality?: string;
+  /** Stop once today's usage reaches this; lets low-priority callers leave headroom. */
+  maxDailyUsed?: number;
 };
+
+export const QUOTA_DEFERRED_ERROR =
+  "Daily Google Indexing quota reached; will retry after reset";
+
+/** Google resets Indexing API quota at midnight Pacific time. */
+export function indexingQuotaDay(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export async function indexingQuotaUsage(now = new Date()) {
+  const day = indexingQuotaDay(now);
+  const row = await IndexingQuota.findOne({ day }).lean();
+  return { day, used: row?.used ?? 0, limit: env.googleIndexingDailyLimit };
+}
+
+async function reserveQuotaSlot(cap: number) {
+  const day = indexingQuotaDay();
+  await IndexingQuota.updateOne(
+    { day },
+    { $setOnInsert: { day, used: 0 } },
+    { upsert: true },
+  );
+  const row = await IndexingQuota.findOneAndUpdate(
+    { day, used: { $lt: cap } },
+    { $inc: { used: 1 } },
+    { new: true },
+  );
+  return Boolean(row);
+}
+
+async function markQuotaExhausted() {
+  const day = indexingQuotaDay();
+  await IndexingQuota.updateOne(
+    { day },
+    {
+      $max: { used: env.googleIndexingDailyLimit },
+      $set: { exhaustedAt: new Date() },
+    },
+    { upsert: true },
+  );
+}
+
+export function indexStatusFor(result: IndexingResult) {
+  if (result.deferred) return "deferred" as const;
+  if (result.skipped) return "skipped" as const;
+  return result.ok ? ("ok" as const) : ("failed" as const);
+}
 
 function siteOrigin() {
   return (env.publicSiteOrigin || "https://www.gigkaro.in").replace(/\/$/, "");
@@ -114,6 +171,13 @@ export async function notifyGoogleJobUrl(
   if (!canonical) {
     return { ok: false, status: 0, url, error: "Missing slug" };
   }
+  const cap = Math.min(
+    env.googleIndexingDailyLimit,
+    options?.maxDailyUsed ?? env.googleIndexingDailyLimit,
+  );
+  if (!(await reserveQuotaSlot(cap))) {
+    return { ok: false, status: 429, url, deferred: true, error: QUOTA_DEFERRED_ERROR };
+  }
   try {
     const token = await googleAccessToken();
     if (!token) {
@@ -132,6 +196,16 @@ export async function notifyGoogleJobUrl(
     );
     if (!response.ok) {
       const body = await response.text().catch(() => "");
+      if (response.status === 429) {
+        await markQuotaExhausted();
+        return {
+          ok: false,
+          status: 429,
+          url,
+          deferred: true,
+          error: QUOTA_DEFERRED_ERROR,
+        };
+      }
       return {
         ok: false,
         status: response.status,

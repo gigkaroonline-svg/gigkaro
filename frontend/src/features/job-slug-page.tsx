@@ -10,7 +10,7 @@ import { jobFaqItems } from "@/lib/job-copy";
 import { jobPreferredPath, jobWithPlaceOverlay } from "@/lib/job-url";
 import {
   fetchPublicJob,
-  fetchPublicJobs,
+  fetchPublicJobsByPincode,
   relatedJobsFor,
 } from "@/lib/services/api-jobs";
 import { getCityBySlug, slugifyPlace } from "@/lib/services/locations";
@@ -50,7 +50,10 @@ export async function JobSlugPage({
 
     let nearby: Job[] = [];
     try {
-      nearby = relatedJobsFor(job, await fetchPublicJobs()).nearby;
+      // The full /jobs list grows past Next's 2MB fetch-cache limit, and every
+      // job page renders this; the per-pincode list stays small and cacheable.
+      const pool = job.pincode ? await fetchPublicJobsByPincode(job.pincode) : [];
+      nearby = relatedJobsFor(job, pool).nearby;
     } catch {
       nearby = [];
     }

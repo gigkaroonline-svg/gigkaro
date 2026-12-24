@@ -60,6 +60,10 @@ async function main() {
     "./services/jobPublishScheduler.js"
   );
   startJobPublishScheduler();
+  const { startJobExpiryScheduler } = await import(
+    "./services/jobExpiryScheduler.js"
+  );
+  startJobExpiryScheduler();
 
   const app = express();
   app.use(
