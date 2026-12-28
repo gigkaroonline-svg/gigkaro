@@ -67,6 +67,7 @@ test("job posting schema has Google Jobs required fields and HTML description", 
   assert.equal(schema.hiringOrganization.name, "Swiggy");
   assert.equal(schema.hiringOrganization.logo, "https://cdn.example.com/swiggy.png");
   assert.equal(schema.jobLocation.address.addressCountry, "IN");
+  assert.equal(schema.jobLocation.address.postalCode, "560034");
   assert.equal(schema.jobLocation.geo?.latitude, 12.9);
   assert.equal(schema.jobLocation.geo?.longitude, 77.6);
   assert.equal(schema.employmentType, "FULL_TIME");
@@ -126,7 +127,10 @@ test("jobWithPlaceOverlay swaps locality for nationwide roles", () => {
   );
   assert.equal(placed.city, "Ahmedabad");
   assert.equal(placed.locality, "Bopal");
-  assert.equal(placed.pincode, "");
+  assert.equal(placed.pincode, "380058");
+  const schema = jobPostingSchema(placed);
+  assert.equal(schema.jobLocation.address.postalCode, "380058");
+  assert.equal(schema.jobLocation.address.addressLocality, "Bopal");
   const meta = jobPageMetadata(placed);
   assert.equal(meta.title, "Delivery Partner in Bopal");
   assert.deepEqual(meta.robots, { index: true, follow: true });
@@ -136,4 +140,15 @@ test("jobWithPlaceOverlay swaps locality for nationwide roles", () => {
       : null,
     "https://www.gigkaro.in/job/ahmedabad/bopal/delivery-partner/",
   );
+});
+
+test("nationwide job schema keeps postalCode for the page locality", () => {
+  const placed = jobWithPlaceOverlay(
+    { ...job, showEverywhere: true, slug: "delivery-boy-swiggy" },
+    "Bengaluru",
+    "Koramangala",
+  );
+  const schema = jobPostingSchema(placed);
+  assert.equal(placed.pincode, "560034");
+  assert.equal(schema.jobLocation.address.postalCode, "560034");
 });

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { JobDetail } from "@/features/job-detail";
 import { EmptyState } from "@/components/primitives";
-import { parseJobPathname } from "@/lib/job-url";
+import { jobWithPlaceOverlay, parseJobPathname } from "@/lib/job-url";
 import { fetchJobBySlug } from "@/lib/services/api-jobs";
 import type { Job } from "@/types";
 
@@ -39,16 +39,7 @@ export function JobPage() {
     fetchJobBySlug(slug)
       .then((data) => {
         if (cancelled) return;
-        setJob(
-          (city || locality) && data.showEverywhere
-            ? {
-                ...data,
-                city: city || data.city,
-                locality: locality || "",
-                pincode: "",
-              }
-            : data,
-        );
+        setJob(jobWithPlaceOverlay(data, city, locality));
       })
       .catch(() => {
         if (!cancelled) setJob(null);

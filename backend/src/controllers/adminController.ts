@@ -231,25 +231,37 @@ export async function listAdminJobs(
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const filter: Record<string, unknown> = {};
+    const and: Record<string, unknown>[] = [];
     if (scheduledOnly) {
-      filter.status = "Pending approval";
-      filter.scheduledActivateAt = { $ne: null };
-    } else if (
+      // Keep published jobs in the list: go-live used to clear scheduledActivateAt.
+      and.push({
+        $or: [
+          { scheduledActivateAt: { $ne: null } },
+          { scheduledExpireAt: { $ne: null } },
+        ],
+      });
+    }
+    if (
       status &&
       jobStatuses.includes(status as (typeof jobStatuses)[number])
     ) {
       filter.status = status;
     }
     if (q) {
-      filter.$or = [
-        { title: new RegExp(q, "i") },
-        { company: new RegExp(q, "i") },
-        { pincode: new RegExp(q, "i") },
-        { locality: new RegExp(q, "i") },
-      ];
+      and.push({
+        $or: [
+          { title: new RegExp(q, "i") },
+          { company: new RegExp(q, "i") },
+          { pincode: new RegExp(q, "i") },
+          { locality: new RegExp(q, "i") },
+        ],
+      });
     }
+    if (and.length) filter.$and = and;
     const sort: Record<string, 1 | -1> = scheduledOnly
-      ? { scheduledActivateAt: 1 }
+      ? status === "Active" || status === "Expired"
+        ? { publishedAt: -1, scheduledExpireAt: -1 }
+        : { scheduledActivateAt: 1, scheduledExpireAt: 1 }
       : { updatedAt: -1 };
     const [total, jobs] = await Promise.all([
       Job.countDocuments(filter),

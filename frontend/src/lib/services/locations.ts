@@ -32,6 +32,18 @@ export const getPopularLocations = () =>
 export const getLocationByPincode = (pincode: string) =>
   locations.find((l) => l.pincode === pincode);
 
+/** Resolve a catalog pincode for a city + locality label or slug. */
+export function getLocationByCityLocality(city: string, locality: string) {
+  const cityKey = slugifyPlace(city);
+  const localityKey = slugifyPlace(locality);
+  if (!cityKey || !localityKey) return undefined;
+  return locations.find((location) => {
+    const sameCity =
+      location.slug === cityKey || slugifyPlace(location.city) === cityKey;
+    return sameCity && slugifyPlace(location.locality) === localityKey;
+  });
+}
+
 export function getCityLocalitiesCatalog(): CityLocalityEntry[] {
   return (catalog.cities || []) as CityLocalityEntry[];
 }

@@ -57,6 +57,7 @@ export type JobLike = {
   showEverywhere?: boolean;
   scheduledActivateAt?: Date | string | null;
   scheduledExpireAt?: Date | string | null;
+  publishedAt?: Date | string | null;
   lastIndexedAt?: Date | string | null;
   lastIndexStatus?: string | null;
   lastIndexError?: string | null;
@@ -116,6 +117,9 @@ export function serializeJob(
       : null,
     scheduledExpireAt: job.scheduledExpireAt
       ? new Date(job.scheduledExpireAt).toISOString()
+      : null,
+    publishedAt: job.publishedAt
+      ? new Date(job.publishedAt).toISOString()
       : null,
     lastIndexedAt: job.lastIndexedAt
       ? new Date(job.lastIndexedAt).toISOString()

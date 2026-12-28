@@ -180,11 +180,12 @@ export async function createApplication(
     if (
       requireWorkPrefs &&
       (!parsed.data.bike?.trim() ||
-        !parsed.data.licence?.trim() ||
-        !parsed.data.pan?.trim())
+        !parsed.data.licence?.trim()
+        // || !parsed.data.pan?.trim()  // PAN question disabled
+      )
     ) {
       res.status(400).json({
-        error: "Choose answers for bike, licence and PAN card.",
+        error: "Choose answers for bike and licence.",
       });
       return;
     }

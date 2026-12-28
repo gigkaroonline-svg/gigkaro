@@ -1107,6 +1107,7 @@ function AdminScheduler() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [q, setQ] = useState("");
+  const [status, setStatus] = useState("Pending approval");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [schedule, setSchedule] = useState<{
@@ -1159,13 +1160,15 @@ function AdminScheduler() {
     }
   }
 
-  async function load(nextPage?: number) {
+  async function load(nextPage?: number, nextStatus?: string) {
     const activePage = nextPage !== undefined ? nextPage : page;
+    const activeStatus = nextStatus !== undefined ? nextStatus : status;
     try {
       const params = new URLSearchParams();
       params.set("scheduled", "1");
       params.set("page", String(activePage));
       params.set("limit", String(PAGE_SIZE));
+      if (activeStatus) params.set("status", activeStatus);
       if (q) params.set("q", q);
       const data = await api<{ jobs: Job[]; total?: number; page?: number }>(
         `/admin/jobs?${params.toString()}`,
@@ -1295,6 +1298,20 @@ function AdminScheduler() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                void load(1, e.target.value);
+              }}
+            >
+              <option value="">All statuses</option>
+              {jobStatuses.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
             <button
               className="button button-outline"
               type="button"
@@ -1338,15 +1355,17 @@ function AdminScheduler() {
                       {j.locality}, {j.pincode}
                     </td>
                     <td data-label="Schedule">
-                      {j.scheduledActivateAt ? (
-                        <div>Go-live: {formatIst(j.scheduledActivateAt)}</div>
+                      {j.scheduledActivateAt || j.publishedAt ? (
+                        <div>
+                          Go-live: {formatIst(j.scheduledActivateAt || j.publishedAt)}
+                        </div>
                       ) : null}
                       {j.scheduledExpireAt ? (
                         <div className="muted">
                           Expires: {formatIst(j.scheduledExpireAt, true)}
                         </div>
                       ) : null}
-                      {!j.scheduledActivateAt && !j.scheduledExpireAt ? "—" : null}
+                      {!j.scheduledActivateAt && !j.publishedAt && !j.scheduledExpireAt ? "—" : null}
                     </td>
                     <td data-label="Google Indexing">
                       <Badge
@@ -1412,7 +1431,7 @@ function AdminScheduler() {
         {!jobs.length && !error && (
           <EmptyState
             title="No scheduled jobs"
-            description="Scheduled pending jobs will appear here sorted by soonest go-live."
+            description="Scheduled jobs will appear here. Pending jobs sort by soonest go-live; Active jobs sort by latest publish time."
           />
         )}
         {total > PAGE_SIZE && (
