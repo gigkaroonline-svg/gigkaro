@@ -63,7 +63,6 @@ export async function activateDueJobs(now = new Date()) {
   for (const job of due) {
     job.status = "Active";
     job.postedAt = postedAt;
-    job.scheduledActivateAt = null;
     job.publishedAt = now;
     if (waitForBuild) {
       // Page is the noindex client shell until the next prerender.

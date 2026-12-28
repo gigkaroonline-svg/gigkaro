@@ -41,7 +41,7 @@ export function makeApplicationSchema(requireWorkPrefs: boolean) {
     pincode: z.string().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit pincode."),
     bike: answer,
     licence: answer,
-    pan: answer,
+    // pan: answer,  // PAN question disabled
   });
 }
 
@@ -57,11 +57,12 @@ export const applicationQuestions = [
     label: "Do you have a driving licence?",
     choices: ["Yes", "No"],
   },
-  {
-    key: "pan",
-    label: "Do you have a PAN card?",
-    choices: ["Yes", "No"],
-  },
+  // PAN card question disabled:
+  // {
+  //   key: "pan",
+  //   label: "Do you have a PAN card?",
+  //   choices: ["Yes", "No"],
+  // },
 ] as const;
 
 const APPLIED_KEY = "gigkaro-applied-jobs";
@@ -113,7 +114,6 @@ export function ApplyButton({
       pincode: job.pincode || "560034",
       bike: "",
       licence: "",
-      pan: "",
     },
   });
 
@@ -134,9 +134,8 @@ export function ApplyButton({
           ? profileGender
           : undefined,
       pincode: user.profile?.pincode || job.pincode || "560034",
-      bike: user.profile?.bike || "",
-      licence: user.profile?.licence || "",
-      pan: user.profile?.pan || "",
+      bike: "",
+      licence: "",
     });
     api<{ applications: { jobId: string }[] }>("/applications")
       .then((data) => {
@@ -162,7 +161,6 @@ export function ApplyButton({
           ...values,
           bike: requireWorkPrefs ? values.bike : "",
           licence: requireWorkPrefs ? values.licence : "",
-          pan: requireWorkPrefs ? values.pan : "",
           jobId: job.id,
           attribution: getAttribution(),
         }),

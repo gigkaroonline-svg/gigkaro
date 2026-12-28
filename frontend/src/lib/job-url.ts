@@ -2,6 +2,7 @@ import type { Job } from "@/types";
 import {
   getCityBySlug,
   getLocalityInCity,
+  getLocationByCityLocality,
   slugifyPlace,
 } from "@/lib/services/locations";
 
@@ -159,6 +160,19 @@ export function parseJobPathname(pathname: string): {
   };
 }
 
+function samePlace(a = "", b = "") {
+  return slugifyPlace(a) === slugifyPlace(b);
+}
+
+/** Pincode for JobPosting schema and place overlay. */
+export function jobPostalCode(
+  job: Pick<Job, "pincode" | "city" | "locality">,
+) {
+  const stored = String(job.pincode || "").trim();
+  if (stored) return stored;
+  return getLocationByCityLocality(job.city || "", job.locality || "")?.pincode || "";
+}
+
 /** Overlay hub/place labels onto a nationwide job for SEO + display. */
 export function jobWithPlaceOverlay(
   job: Job,
@@ -168,10 +182,18 @@ export function jobWithPlaceOverlay(
   const nextCity = city.trim();
   const nextLocality = locality.trim();
   if (!(nextCity || nextLocality) || !job.showEverywhere) return job;
+  const placedCity = nextCity || job.city;
+  const placedLocality = nextLocality;
+  const catalog = getLocationByCityLocality(placedCity, placedLocality);
+  const sameAsStored =
+    samePlace(placedCity, job.city) &&
+    (!placedLocality || samePlace(placedLocality, job.locality));
   return {
     ...job,
-    city: nextCity || job.city,
-    locality: nextLocality,
-    pincode: "",
+    city: placedCity,
+    locality: placedLocality,
+    pincode: catalog?.pincode || (sameAsStored ? job.pincode : ""),
+    lat: catalog?.lat ?? job.lat,
+    lng: catalog?.lng ?? job.lng,
   };
 }

@@ -5,7 +5,7 @@ import {
   jobOverviewContent,
   jobPlaceLabel,
 } from "@/lib/job-copy";
-import { jobPreferredPath } from "@/lib/job-url";
+import { jobPostalCode, jobPreferredPath } from "@/lib/job-url";
 import { resolvePostedAt } from "@/lib/posted-at";
 import type { Job } from "@/types";
 
@@ -375,6 +375,7 @@ export function jobPostingSchema(job: Job) {
   const validThrough = inactive
     ? posted
     : undefined;
+  const postalCode = jobPostalCode(job);
   return {
     "@context": "https://schema.org",
     "@type": "JobPosting",
@@ -401,7 +402,7 @@ export function jobPostingSchema(job: Job) {
         "@type": "PostalAddress",
         addressLocality: job.locality || job.city,
         addressRegion: job.city,
-        ...(job.pincode ? { postalCode: job.pincode } : {}),
+        ...(postalCode ? { postalCode } : {}),
         addressCountry: "IN",
       },
       ...(typeof job.lat === "number" &&

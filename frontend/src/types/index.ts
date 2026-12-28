@@ -49,6 +49,7 @@ export type Job = {
   showEverywhere?: boolean;
   scheduledActivateAt?: string | null;
   scheduledExpireAt?: string | null;
+  publishedAt?: string | null;
   lastIndexedAt?: string | null;
   lastIndexStatus?:
     | "ok"
