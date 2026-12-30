@@ -1,6 +1,7 @@
 import { Job } from "../models/Job.js";
 import { notifyGoogleJobUrl } from "../utils/googleIndexing.js";
 import { recordIndexResult } from "./indexingQueue.js";
+import { invalidateActiveJobsCache } from "./activeJobsCache.js";
 
 const BATCH_SIZE = 50;
 const TICK_MS = 10 * 60_000;
@@ -19,6 +20,7 @@ export async function expireDueJobs(now = new Date()) {
     job.status = "Expired";
     await job.save();
     expired += 1;
+    invalidateActiveJobsCache();
 
     void notifyGoogleJobUrl(job.slug, "URL_DELETED", {
       showEverywhere: Boolean(job.showEverywhere),

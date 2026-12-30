@@ -546,7 +546,7 @@ export function SearchResults({
           </div>
         )}
 
-        {loading ? (
+        {loading && !jobs.length ? (
           <div className="job-grid" role="status" aria-busy="true">
             <span className="sr-only">Loading jobs…</span>
             {Array.from({ length: 6 }, (_, i) => (

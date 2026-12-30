@@ -225,6 +225,8 @@ export async function runJobFreshnessSlot(
           },
         },
       );
+      const { invalidateActiveJobsCache } = await import("./activeJobsCache.js");
+      invalidateActiveJobsCache();
     } else if (result.ok && result.skipped) {
       skipped += 1;
       await Job.updateOne(

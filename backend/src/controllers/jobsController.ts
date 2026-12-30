@@ -2,8 +2,13 @@ import type { Request, Response, NextFunction } from "express";
 import { Job } from "../models/Job.js";
 import { Company } from "../models/Company.js";
 import {
+  getActiveJobs,
+  getCachedCompanyLogos,
+} from "../services/activeJobsCache.js";
+import {
   distanceKm,
   serializeJob,
+  serializeJobList,
   slugForPlace,
   slugWithoutPincode,
 } from "../utils/jobs.js";
@@ -36,6 +41,10 @@ type LocationRef = {
 async function logosFor(companyIds: string[]) {
   const keys = [...new Set(companyIds.filter(Boolean))];
   if (!keys.length) return new Map<string, string>();
+  const cached = getCachedCompanyLogos();
+  if (cached.size) {
+    return new Map(keys.map((key) => [key, cached.get(key) || ""]));
+  }
   const rows = await Company.find({ key: { $in: keys } })
     .select("key logo")
     .lean();
@@ -115,7 +124,7 @@ export async function listJobs(
       sort: String(req.query.sort || "recommended"),
     };
 
-    const jobs = await Job.find({ status: "Active" }).lean();
+    const jobs = await getActiveJobs();
     const q = f.location.trim().toLowerCase();
     const origin = findOrigin(f.location);
     const isPin = /^\d+$/.test(q);
@@ -235,6 +244,7 @@ export async function listJobs(
 
     const logos = await logosFor(pageRows.map(({ job }) => job.companyId));
 
+    res.setHeader("Cache-Control", "public, max-age=30");
     res.json({
       jobs: pageRows.map(({ job, distanceKm: d, distanceFromSearch }) => {
         const logo = logos.get(job.companyId) || "";
@@ -243,7 +253,7 @@ export async function listJobs(
           const cityWide = origin.scope === "city";
           const sameCity =
             (job.city || "").toLowerCase() === (origin.city || "").toLowerCase();
-          return serializeJob(job as never, {
+          return serializeJobList(job, {
             slug: cityWide
               ? job.slug
               : slugForPlace(job.slug, job.pincode, origin.pincode),
@@ -261,7 +271,7 @@ export async function listJobs(
             logo,
           });
         }
-        return serializeJob(job as never, {
+        return serializeJobList(job, {
           distanceKm: d,
           distanceFromSearch,
           logo,
@@ -351,18 +361,18 @@ export async function getJobsByPincode(
 ) {
   try {
     const pin = String(req.params.pincode || "");
-    const jobs = (
-      await Job.find({
-        status: "Active",
-        $or: [{ pincode: pin }, { showEverywhere: true }],
-      })
-    ).filter((job) => !isPausedCategory(job.category));
+    const jobs = (await getActiveJobs()).filter(
+      (job) =>
+        !isPausedCategory(job.category) &&
+        (job.pincode === pin || job.showEverywhere),
+    );
     const place = getIndiaPincode(pin);
     const logos = await logosFor(jobs.map((job) => job.companyId));
+    res.setHeader("Cache-Control", "public, max-age=30");
     res.json({
       jobs: jobs.map((job) =>
         job.showEverywhere
-          ? serializeJob(job, {
+          ? serializeJobList(job, {
               slug: slugForPlace(job.slug, job.pincode, pin),
               pincode: pin,
               locality: place?.locality ?? "",
@@ -371,7 +381,7 @@ export async function getJobsByPincode(
               lng: place?.lng,
               logo: logos.get(job.companyId) || "",
             })
-          : serializeJob(job, { logo: logos.get(job.companyId) || "" }),
+          : serializeJobList(job, { logo: logos.get(job.companyId) || "" }),
       ),
     });
   } catch (err) {
