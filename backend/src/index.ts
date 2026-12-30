@@ -1,5 +1,7 @@
 import express from "express";
 import path from "path";
+import { gzip } from "zlib";
+import { promisify } from "util";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
@@ -64,8 +66,11 @@ async function main() {
     "./services/jobExpiryScheduler.js"
   );
   startJobExpiryScheduler();
+  const { startActiveJobsCache } = await import("./services/activeJobsCache.js");
+  startActiveJobsCache();
 
   const app = express();
+  const gzipAsync = promisify(gzip);
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -78,6 +83,28 @@ async function main() {
     }),
   );
   app.use(morgan("dev"));
+  app.use((req, res, next) => {
+    const accept = String(req.headers["accept-encoding"] || "");
+    if (!accept.includes("gzip")) {
+      next();
+      return;
+    }
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      const raw = Buffer.from(JSON.stringify(body));
+      if (raw.length < 1024) return originalJson(body);
+      void gzipAsync(raw)
+        .then((buf) => {
+          res.setHeader("Content-Encoding", "gzip");
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Vary", "Accept-Encoding");
+          res.end(buf);
+        })
+        .catch(next);
+      return res;
+    }) as typeof res.json;
+    next();
+  });
   app.use(express.json());
   app.use("/uploads", express.static(path.resolve(process.cwd(), "uploads")));
 

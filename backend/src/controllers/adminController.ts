@@ -17,6 +17,7 @@ import { getIndiaPincode } from "../utils/indiaPincodes.js";
 import { indexingQuotaUsage, notifyGoogleJobUrl } from "../utils/googleIndexing.js";
 import { siteRebuildEnabled, siteRebuildState } from "../services/siteRebuild.js";
 import { notifyNearbyCandidates } from "../services/nearbyJobAlerts.js";
+import { invalidateActiveJobsCache } from "../services/activeJobsCache.js";
 import { normalizeRecruiterKey } from "../services/partnerCheck.js";
 import type { AuthRequest } from "../middleware/auth.js";
 
@@ -472,6 +473,7 @@ export async function createAdminJob(
       showEverywhere: data.showEverywhere,
       postedByAdminId: req.userId,
     });
+    invalidateActiveJobsCache();
 
     void notifyGoogleJobUrl(
       job.slug,
@@ -618,6 +620,7 @@ export async function patchAdminJob(
       res.status(404).json({ error: "Job not found." });
       return;
     }
+    invalidateActiveJobsCache();
     void notifyGoogleJobUrl(
       job.slug,
       parsed.data.status === "Active" ? "URL_UPDATED" : "URL_DELETED",

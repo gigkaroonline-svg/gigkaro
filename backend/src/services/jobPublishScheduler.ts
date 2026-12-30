@@ -9,6 +9,7 @@ import {
   siteRebuildEnabled,
 } from "./siteRebuild.js";
 import { notifyNearbyCandidates } from "./nearbyJobAlerts.js";
+import { invalidateActiveJobsCache } from "./activeJobsCache.js";
 
 const BATCH_SIZE = 10;
 const WINDOW_START_MIN = 9 * 60; // 09:00 IST
@@ -71,6 +72,7 @@ export async function activateDueJobs(now = new Date()) {
     }
     await job.save();
     activated += 1;
+    invalidateActiveJobsCache();
 
     if (!waitForBuild) {
       void notifyGoogleJobUrl(job.slug, "URL_UPDATED", {

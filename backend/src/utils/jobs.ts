@@ -50,8 +50,8 @@ export type JobLike = {
   employmentType: string;
   shift: string;
   postedAt: string;
-  description: string;
-  requirements: string[];
+  description?: string;
+  requirements?: string[];
   status?: string;
   jobKey?: string;
   showEverywhere?: boolean;
@@ -108,8 +108,8 @@ export function serializeJob(
       job._id.toString(),
       job.postedAt,
     ).iso,
-    description: job.description,
-    requirements: job.requirements,
+    description: job.description ?? "",
+    requirements: job.requirements ?? [],
     status: job.status ?? "Active",
     showEverywhere: !!job.showEverywhere,
     scheduledActivateAt: job.scheduledActivateAt
@@ -126,6 +126,27 @@ export function serializeJob(
       : null,
     lastIndexStatus: job.lastIndexStatus ?? null,
     lastIndexError: job.lastIndexError ?? "",
+  };
+}
+
+/** Public list/card payload. Detail pages still load the full job by slug. */
+export function serializeJobList(
+  job: JobLike,
+  extras?: Parameters<typeof serializeJob>[1],
+) {
+  const {
+    scheduledActivateAt: _scheduledActivateAt,
+    scheduledExpireAt: _scheduledExpireAt,
+    publishedAt: _publishedAt,
+    lastIndexedAt: _lastIndexedAt,
+    lastIndexStatus: _lastIndexStatus,
+    lastIndexError: _lastIndexError,
+    ...card
+  } = serializeJob(job, extras);
+  return {
+    ...card,
+    description: "",
+    requirements: [] as string[],
   };
 }
 
